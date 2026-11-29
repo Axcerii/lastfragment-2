@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { prisma } from '$lib/server/prisma';
 import { requireUser } from '$lib/server/auth';
 import { RateLimiter } from '$lib/server/ratelimit';
-import { collectionOf } from '$lib/server/cards/collection';
+import { copiesPage } from '$lib/server/cards/collection';
 import { line } from '$lib/server/cards/text';
 import { CardError } from '$lib/server/cards/settings';
 import { MAX_TRADE_SIDE, proposeTrade } from '$lib/server/cards/trades';
@@ -30,20 +30,30 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		return { step: 'partenaire' as const, players: list, give };
 	}
 
-	let partner;
-	try {
-		partner = await collectionOf(partnerId, user);
-	} catch (e) {
-		if (e instanceof CardError) error(e.status, e.message);
-		throw e;
-	}
-	const mine = await collectionOf(user.id, user);
+	const partner = await prisma.player.findUnique({ where: { id: partnerId }, select: COLLECTOR_SELECT });
+	if (!partner) error(404, 'Ce joueur n’existe pas.');
+
+	// Cartes proposées d'emblée (lien « échanger cette carte ») : seulement si elles sont encore là.
+	const [giveOk, wantOk] = await Promise.all([
+		give ? prisma.card.count({ where: { id: give, ownerId: user.id } }) : 0,
+		want ? prisma.card.count({ where: { id: want, ownerId: partnerId } }) : 0
+	]);
+
+	// Un seul côté chargé à la fois, page par page : jamais toute une collection d'un coup.
+	const cote = url.searchParams.get('cote');
+	const side = cote === 'donne' || cote === 'demande' ? cote : want && !give ? 'demande' : 'donne';
+	const query = (url.searchParams.get('q') ?? '').trim().slice(0, 60);
+	const page = (idParam(url.searchParams.get('p')) ?? 1) - 1;
+	const pool = await copiesPage(side === 'donne' ? user.id : partnerId, user, { query, page });
+
 	return {
 		step: 'cartes' as const,
-		mine: { templates: mine.templates, copies: mine.copies },
-		partner: { owner: partner.owner, templates: partner.templates, copies: partner.copies },
-		give: give && mine.copies.some((c) => c.id === give) ? give : null,
-		want: want && partner.copies.some((c) => c.id === want) ? want : null,
+		partner: { owner: collectorView(partner) },
+		side,
+		query,
+		pool,
+		give: giveOk ? give : null,
+		want: wantOk ? want : null,
 		max: MAX_TRADE_SIDE
 	};
 };

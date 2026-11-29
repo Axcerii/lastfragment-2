@@ -108,6 +108,57 @@ export async function collectionOf(playerId: number, viewer: Viewer | null): Pro
 	};
 }
 
+/** Exemplaires par page dans les listes paginées côté serveur (échanges). */
+export const COPIES_PAGE = 24;
+
+export interface CopiesPage {
+	templates: Record<number, TemplateView>;
+	copies: (CopyView & { templateId: number })[];
+	total: number;
+	/** Page renvoyée, à partir de 0 (ramenée dans les bornes). */
+	page: number;
+	pages: number;
+}
+
+/**
+ * Une page des exemplaires de `playerId`, filtrés par nom de carte, les plus rares d'abord puis
+ * les mieux conservés. Pour les écrans qui n'ont pas besoin de toute la collection d'un coup :
+ * un joueur à plusieurs milliers de cartes ne doit pas tout faire charger. Mêmes règles de
+ * secret que `collectionOf`.
+ */
+export async function copiesPage(
+	playerId: number,
+	viewer: Viewer | null,
+	{ query = '', page = 0, size = COPIES_PAGE }: { query?: string; page?: number; size?: number } = {}
+): Promise<CopiesPage> {
+	const name = query.trim().slice(0, 60);
+	// Interclassement MySQL par défaut : « contains » ignore déjà la casse et les accents.
+	const where = { ownerId: playerId, ...(name ? { template: { name: { contains: name } } } : {}) };
+	const [total, canRead, totals] = await Promise.all([
+		prisma.card.count({ where }),
+		viewer?.id === playerId ? READ_ALL : backReader(viewer),
+		setTotals()
+	]);
+	const pages = Math.max(1, Math.ceil(total / size));
+	const current = Math.min(pages - 1, Math.max(0, Math.floor(page)));
+	const cards = await prisma.card.findMany({
+		where,
+		orderBy: [{ template: { rarity: 'desc' } }, { wear: 'asc' }, { id: 'asc' }],
+		skip: current * size,
+		take: size,
+		include: COPY_INCLUDE
+	});
+	const templates: Record<number, TemplateView> = {};
+	for (const card of cards) templates[card.templateId] ??= forReader(templateView(card.template, totals), canRead);
+	return {
+		templates,
+		copies: cards.map((c) => ({ ...copyView(c), templateId: c.templateId })),
+		total,
+		page: current,
+		pages
+	};
+}
+
 /** Met en vitrine (ou retire) un exemplaire ; six au plus. */
 export async function togglePin(cardId: number, playerId: number) {
 	const card = await prisma.card.findUnique({ where: { id: cardId }, select: { ownerId: true, pinned: true } });
