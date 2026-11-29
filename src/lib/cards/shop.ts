@@ -11,14 +11,37 @@
 // boosters d'une série gardés à part (boosters spéciaux) et des cartes neuves, précises ou tirées
 // au hasard parmi celles qui conviennent.
 
-import { RARITIES, WEAR_TIERS, wearTier } from './types';
+import {
+	criteriaLineLabel,
+	criteriaParts,
+	emptyCriteria,
+	ID_MAX,
+	isRecord,
+	isWearKey,
+	readCriteria,
+	readInt as int,
+	wearLabel,
+	type CardCriteria,
+	type CriteriaNames,
+	type Parsed,
+	type WearKey
+} from './criteria';
+import { RARITIES } from './types';
 
-export type WearKey = (typeof WEAR_TIERS)[number]['key'];
-export const WEAR_KEYS = WEAR_TIERS.map((t) => t.key) as WearKey[];
-
-export function isWearKey(value: unknown): value is WearKey {
-	return typeof value === 'string' && (WEAR_KEYS as string[]).includes(value);
-}
+// Les critères de cartes vivent dans criteria.ts (partagés avec les quêtes) ; la boutique les
+// réexporte pour que ses imports d'origine restent valables.
+export {
+	checkPicks,
+	emptyCriteria,
+	isWearKey,
+	matchesCriteria,
+	suggestCards,
+	WEAR_KEYS,
+	type CardCriteria,
+	type CopyFacts,
+	type Parsed,
+	type WearKey
+} from './criteria';
 
 export const SHOP_LIMITS = {
 	name: 80,
@@ -36,20 +59,6 @@ export const SHOP_LIMITS = {
 	perPlayer: 1000,
 	stock: 100_000
 } as const;
-
-/** Ce qu'une carte doit être pour convenir ; un critère vide accepte tout. */
-export interface CardCriteria {
-	/** Une carte précise (son modèle). Les autres critères s'y ajoutent (son état, par exemple). */
-	templateId: number | null;
-	/** Série (« arc ») de la carte. */
-	setId: number | null;
-	rarity: number | null;
-	/** Cette rareté ou plus rare. */
-	rarityUp: boolean;
-	wear: WearKey | null;
-	/** Cet état ou en meilleur état (moins usée). */
-	wearUp: boolean;
-}
 
 export interface PriceLine extends CardCriteria {
 	count: number;
@@ -96,49 +105,10 @@ export interface PurchaseDetail {
 	held: HeldReward[];
 }
 
-export const emptyCriteria = (): CardCriteria => ({
-	templateId: null,
-	setId: null,
-	rarity: null,
-	rarityUp: false,
-	wear: null,
-	wearUp: false
-});
-
 export const emptyPrice = (): ShopPrice => ({ points: 0, cards: [] });
 export const emptyReward = (): ShopReward => ({ points: 0, boosters: 0, held: [], cards: [] });
 
 // ─── Lecture ─────────────────────────────────────────────────────────────
-
-export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
-
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-
-/** Entier de `min` à `max` ; vide ou absent : `empty`. Toute autre valeur est refusée (undefined). */
-function int(v: unknown, min: number, max: number, empty: number | null): number | null | undefined {
-	if (v === null || v === undefined || v === '') return empty;
-	return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : undefined;
-}
-
-const ID_MAX = 999_999_999;
-
-function readCriteria(raw: Record<string, unknown>): CardCriteria | string {
-	const templateId = int(raw.templateId, 1, ID_MAX, null);
-	const setId = int(raw.setId, 1, ID_MAX, null);
-	const rarity = int(raw.rarity, 1, RARITIES.length, null);
-	if (templateId === undefined || setId === undefined) return 'Carte ou série inconnue.';
-	if (rarity === undefined) return 'Rareté inconnue.';
-	const wear = raw.wear === null || raw.wear === undefined || raw.wear === '' ? null : raw.wear;
-	if (wear !== null && !isWearKey(wear)) return 'État d’usure inconnu.';
-	return {
-		templateId,
-		setId,
-		rarity,
-		rarityUp: rarity !== null && raw.rarityUp === true,
-		wear,
-		wearUp: wear !== null && raw.wearUp === true
-	};
-}
 
 export function parsePrice(raw: unknown): Parsed<ShopPrice> {
 	if (!isRecord(raw)) return { ok: false, error: 'Prix illisible.' };
@@ -219,132 +189,18 @@ export function offerRefs(price: ShopPrice, reward: ShopReward): { templates: nu
 	return { templates: [...templates], sets: [...sets] };
 }
 
-// ─── Cartes qui conviennent ──────────────────────────────────────────────
-
-/** Ce qu'il faut savoir d'un exemplaire pour le comparer aux critères. */
-export interface CopyFacts {
-	id: number;
-	templateId: number;
-	setId: number | null;
-	rarity: number;
-	wear: number;
-	pinned?: boolean;
-}
-
-const tierIndex = (wear: number) => WEAR_TIERS.indexOf(wearTier(wear));
-
-export function matchesCriteria(c: CardCriteria, copy: CopyFacts): boolean {
-	if (c.templateId !== null && copy.templateId !== c.templateId) return false;
-	if (c.setId !== null && copy.setId !== c.setId) return false;
-	if (c.rarity !== null && (c.rarityUp ? copy.rarity < c.rarity : copy.rarity !== c.rarity)) return false;
-	if (c.wear !== null) {
-		const target = WEAR_KEYS.indexOf(c.wear);
-		const tier = tierIndex(copy.wear);
-		if (c.wearUp ? tier > target : tier !== target) return false;
-	}
-	return true;
-}
-
-/** Ordre de service des lignes : les plus exigeantes d'abord, pour qu'une ligne large ne prenne pas leur carte. */
-function strictness(c: CardCriteria): number {
-	return (c.templateId ? 8 : 0) + (c.setId ? 2 : 0) + (c.rarity ? (c.rarityUp ? 1 : 2) : 0) + (c.wear ? (c.wearUp ? 1 : 2) : 0);
-}
-
-/**
- * Cartes proposées d'office pour payer chaque ligne (le joueur peut changer). On cède d'abord les
- * doubles en gardant le meilleur exemplaire de chaque carte, puis les plus usées ; une carte en
- * vitrine passe en dernier. Une ligne qui ne peut pas être payée reçoit ce qu'il y a.
- */
-export function suggestCards(lines: PriceLine[], copies: CopyFacts[]): number[][] {
-	const best = new Map<number, CopyFacts>();
-	for (const copy of copies) {
-		const kept = best.get(copy.templateId);
-		if (!kept || copy.wear < kept.wear || (copy.wear === kept.wear && copy.id < kept.id)) best.set(copy.templateId, copy);
-	}
-	const score = (c: CopyFacts) => [c.pinned ? 1 : 0, best.get(c.templateId)?.id === c.id ? 1 : 0, -c.wear, -c.id];
-	const sorted = [...copies].sort((a, b) => {
-		const [x, y] = [score(a), score(b)];
-		for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
-		return 0;
-	});
-
-	const taken = new Set<number>();
-	const picks: number[][] = lines.map(() => []);
-	const order = lines.map((_, i) => i).sort((a, b) => strictness(lines[b]) - strictness(lines[a]) || a - b);
-	for (const i of order) {
-		for (const copy of sorted) {
-			if (picks[i].length >= lines[i].count) break;
-			if (!taken.has(copy.id) && matchesCriteria(lines[i], copy)) {
-				taken.add(copy.id);
-				picks[i].push(copy.id);
-			}
-		}
-	}
-	return picks;
-}
-
-/**
- * Vérifie les cartes choisies par le joueur pour payer : une liste par ligne du prix, le bon
- * nombre, chaque carte à lui, une seule fois, et qui convient à sa ligne.
- */
-export function checkPicks(lines: PriceLine[], raw: unknown, mine: Map<number, CopyFacts>): Parsed<number[][]> {
-	if (lines.length === 0) return { ok: true, value: [] };
-	if (!Array.isArray(raw) || raw.length !== lines.length) return { ok: false, error: 'Choisis les cartes à céder.' };
-	const seen = new Set<number>();
-	const picks: number[][] = [];
-	for (let i = 0; i < lines.length; i++) {
-		const list = raw[i];
-		if (!Array.isArray(list)) return { ok: false, error: 'Choisis les cartes à céder.' };
-		if (list.length !== lines[i].count) {
-			return { ok: false, error: `Il faut exactement ${lines[i].count} carte${lines[i].count > 1 ? 's' : ''} pour la ligne ${i + 1}.` };
-		}
-		const ids: number[] = [];
-		for (const id of list) {
-			if (typeof id !== 'number' || !Number.isInteger(id) || seen.has(id)) return { ok: false, error: 'Une carte est choisie deux fois.' };
-			const copy = mine.get(id);
-			if (!copy) return { ok: false, error: 'Une des cartes choisies ne t’appartient plus : recharge la page.' };
-			if (!matchesCriteria(lines[i], copy)) return { ok: false, error: `Une carte ne convient pas à la ligne ${i + 1}.` };
-			seen.add(id);
-			ids.push(id);
-		}
-		picks.push(ids);
-	}
-	return { ok: true, value: picks };
-}
-
 // ─── Textes ──────────────────────────────────────────────────────────────
 
-export interface ShopNames {
-	template: (id: number) => string | undefined;
-	set: (id: number) => string | undefined;
-}
-
-const RARITY_PLURAL = ['Communes', 'Singulières', 'Rares', 'Légendaires', 'Uniques'];
-const WEAR_LABEL = (key: WearKey) => WEAR_TIERS.find((t) => t.key === key)?.label ?? key;
-
-/** « Rare ou plus », « Arc 1 », « Quasi neuve ou mieux » : un morceau par critère. */
-export function criteriaParts(c: CardCriteria, names: ShopNames, plural = false): string[] {
-	const parts: string[] = [];
-	if (c.templateId) parts.push(names.template(c.templateId) ?? `Carte n°${c.templateId}`);
-	if (c.rarity) {
-		const label = plural ? RARITY_PLURAL[c.rarity - 1] : RARITIES[c.rarity - 1];
-		parts.push(c.rarityUp && c.rarity < RARITIES.length ? `${label} ou plus` : label);
-	}
-	if (c.setId) parts.push(names.set(c.setId) ?? 'Série supprimée');
-	if (c.wear) parts.push(c.wearUp && c.wear !== 'neuve' ? `${WEAR_LABEL(c.wear)} ou mieux` : WEAR_LABEL(c.wear));
-	return parts;
-}
+export type ShopNames = CriteriaNames;
 
 /** « 2 cartes · Rares ou plus · Arc 1 » */
 export function priceLineLabel(line: PriceLine, names: ShopNames): string {
-	const parts = criteriaParts(line, names, line.count > 1);
-	const head = line.templateId ? `${line.count} ×` : `${line.count} carte${line.count > 1 ? 's' : ''}`;
-	return parts.length ? `${head} ${parts.join(' · ')}` : `${head} au choix`;
+	return criteriaLineLabel(line, names);
 }
 
 /** « 1 carte au hasard · Rare · Arc 1 » ou « 2 × Lyra » */
 export function rewardCardLabel(card: RewardCard, names: ShopNames): string {
-	const wear = card.wear ? ` · ${WEAR_LABEL(card.wear)}` : '';
+	const wear = card.wear ? ` · ${wearLabel(card.wear)}` : '';
 	if (card.templateId) return `${card.count} × ${names.template(card.templateId) ?? `Carte n°${card.templateId}`}${wear}`;
 	const parts = criteriaParts({ ...emptyCriteria(), setId: card.setId, rarity: card.rarity }, names, card.count > 1);
 	return `${card.count} carte${card.count > 1 ? 's' : ''} au hasard${parts.length ? ` · ${parts.join(' · ')}` : ''}${wear}`;

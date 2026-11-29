@@ -94,22 +94,27 @@ model Player {
   money       Int    @default(0) @db.Int
 
   // Relations
-  character      Character?         @relation(fields: [characterId], references: [id])
-  itemsInPlayer  ItemInPlayer[]
-  badgesFusions  BadgeFusion[]
-  badges         PlayerBadge[]
-  drafts         Draft[]
-  dleGames       DleGame[]
+  character        Character?         @relation(fields: [characterId], references: [id])
+  itemsInPlayer    ItemInPlayer[]
+  badgesFusions    BadgeFusion[]
+  badges           PlayerBadge[]
+  drafts           Draft[]
+  dleGames         DleGame[]
   // Cartes à collectionner
-  cards          Card[]
-  cardWallet     CardWallet?
-  cardOpenings   CardOpening[]
-  cardEventsFrom CardEvent[]        @relation("CardEventFrom")
-  cardEventsTo   CardEvent[]        @relation("CardEventTo")
-  tradesSent     CardTrade[]        @relation("CardTradeFrom")
-  tradesReceived CardTrade[]        @relation("CardTradeTo")
-  cardPurchases  CardShopPurchase[]
-  heldBoosters   CardHeldBooster[]
+  cards            Card[]
+  cardWallet       CardWallet?
+  cardOpenings     CardOpening[]
+  cardEventsFrom   CardEvent[]        @relation("CardEventFrom")
+  cardEventsTo     CardEvent[]        @relation("CardEventTo")
+  tradesSent       CardTrade[]        @relation("CardTradeFrom")
+  tradesReceived   CardTrade[]        @relation("CardTradeTo")
+  cardPurchases    CardShopPurchase[]
+  heldBoosters     CardHeldBooster[]
+  questProgress    QuestProgress[]
+  questFinishes    QuestFinish[]
+  questShown       QuestShown[]
+  expeditionOffers ExpeditionOffer[]
+  expeditions      Expedition[]
 
   @@index([characterId], map: "players_character_id_index")
   @@map("players")
@@ -719,6 +724,8 @@ model Card {
   owner    Player?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   events   CardEvent[]
   trades   CardTradeItem[]
+  quests   QuestShown[]
+  away     ExpeditionCard?
 
   @@unique([templateId, serial])
   @@index([ownerId])
@@ -827,6 +834,9 @@ model CardSettings {
   id              Int     @id @default(1)
   // Jeu ouvert aux joueurs. Fermé (par défaut), seul le MJ voit les cartes et peut les préparer.
   public          Boolean @default(false)
+  // Quêtes (aventures et expéditions) ouvertes aux joueurs. Fermées par défaut : le MJ les écrit
+  // tranquillement. Il faut aussi que le jeu de cartes soit public.
+  questsPublic    Boolean @default(false) @map("quests_public")
   // Un booster de plus toutes les `boosterMinutes`, jusqu'à `boosterMax` en réserve
   boosterMinutes  Int     @default(480) @map("booster_minutes")
   boosterMax      Int     @default(3) @map("booster_max")
@@ -900,4 +910,198 @@ model CardShopPurchase {
   @@index([offerId, playerId])
   @@index([playerId])
   @@map("card_shop_purchases")
+}
+
+// ─── Quêtes du jeu de cartes ─────────────────────────────────────────────
+// Aventures écrites par le MJ : chapitres (date d'ouverture, verrou collectif) et étapes (blocs,
+// condition pour passer, récompense). Les JSON sont lus et vérifiés par lib/quests/types.ts.
+
+model Quest {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique @db.VarChar(80)
+  title     String   @db.VarChar(120)
+  summary   String?  @db.Text
+  cover     String?  @db.VarChar(255)
+  // "brouillon" (MJ seul), "publiee", "archivee" (n'apparaît plus, le journal reste lisible)
+  status    String   @default("brouillon") @db.VarChar(12)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  chapters QuestChapter[]
+  progress QuestProgress[]
+
+  @@map("quests")
+}
+
+// Chapitre : il s'ouvre à `opensAt` (s'il y en a une) une fois levé le verrou du chapitre précédent.
+// `lock` : verrou collectif de ce chapitre (Lock), levé à `lockFilledAt`.
+model QuestChapter {
+  id           Int       @id @default(autoincrement())
+  questId      Int       @map("quest_id")
+  position     Int       @default(0)
+  title        String    @db.VarChar(120)
+  opensAt      DateTime? @map("opens_at")
+  lock         Json?
+  lockFilledAt DateTime? @map("lock_filled_at")
+  // Première étape du parcours (une étape de ce chapitre)
+  startStepId  Int?      @map("start_step_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  quest    Quest         @relation(fields: [questId], references: [id], onDelete: Cascade)
+  steps    QuestStep[]
+  finishes QuestFinish[]
+  shown    QuestShown[]
+
+  @@index([questId, position])
+  @@map("quest_chapters")
+}
+
+// Étape : blocs à lire (Block[]), condition pour passer (Gate), récompense facultative (ShopReward).
+model QuestStep {
+  id        Int      @id @default(autoincrement())
+  chapterId Int      @map("chapter_id")
+  position  Int      @default(0)
+  // Titre interne, pour le MJ
+  title     String   @db.VarChar(80)
+  blocks    Json
+  gate      Json
+  reward    Json?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  chapter QuestChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  shown   QuestShown[]
+
+  @@index([chapterId, position])
+  @@map("quest_steps")
+}
+
+// Avancée d'un joueur dans une aventure. `stepId` null : parcours du chapitre fini, en attente du
+// suivant. `path` : étapes vues et choix faits ; `rewarded` : étapes déjà récompensées ;
+// `misses` : mauvaises réponses d'énigme récentes (voir QuestPath dans server/quests).
+model QuestProgress {
+  questId    Int       @map("quest_id")
+  playerId   Int       @map("player_id")
+  chapterId  Int?      @map("chapter_id")
+  stepId     Int?      @map("step_id")
+  path       Json
+  rewarded   Json
+  misses     Json
+  finishedAt DateTime? @map("finished_at")
+  startedAt  DateTime  @default(now()) @map("started_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  quest  Quest  @relation(fields: [questId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([questId, playerId])
+  @@index([playerId])
+  @@map("quest_progress")
+}
+
+// Parcours d'un chapitre terminé par un joueur (verrous « joueurs », statistiques du MJ).
+model QuestFinish {
+  chapterId  Int      @map("chapter_id")
+  playerId   Int      @map("player_id")
+  finishedAt DateTime @default(now()) @map("finished_at")
+
+  // Relations
+  chapter QuestChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  player  Player       @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([chapterId, playerId])
+  @@index([playerId])
+  @@map("quest_finishes")
+}
+
+// Exemplaire montré pour une étape (mission) ou pour le verrou d'un chapitre. Il ne sert qu'une
+// fois par étape et par verrou, quel que soit son propriétaire : une carte prêtée ne compte pas
+// deux fois. `line` : ligne de critères qu'il a remplie.
+model QuestShown {
+  id        Int      @id @default(autoincrement())
+  cardId    Int      @map("card_id")
+  playerId  Int?     @map("player_id")
+  stepId    Int?     @map("step_id")
+  chapterId Int?     @map("chapter_id")
+  line      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  card    Card          @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  player  Player?       @relation(fields: [playerId], references: [id], onDelete: SetNull)
+  step    QuestStep?    @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  chapter QuestChapter? @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@unique([stepId, cardId])
+  @@unique([chapterId, cardId])
+  @@index([playerId])
+  @@index([cardId])
+  @@map("quest_shown")
+}
+
+// ─── Expéditions du jeu de cartes ────────────────────────────────────────
+// Missions tirées au hasard pour chaque joueur ; il y envoie une équipe de cartes, bloquées
+// jusqu'au retour. Règles et JSON : lib/expeditions/rules.ts.
+
+// Réglages des expéditions (ligne unique, id 1) : durées, lots, lieux… (ExpeditionConfig).
+model ExpeditionSettings {
+  id        Int      @id
+  config    Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("expedition_settings")
+}
+
+// Mission proposée à un joueur, remplacée à `expiresAt` si elle n'a pas été choisie.
+model ExpeditionOffer {
+  id        Int      @id @default(autoincrement())
+  playerId  Int      @map("player_id")
+  mission   Json
+  createdAt DateTime @default(now()) @map("created_at")
+  expiresAt DateTime @map("expires_at")
+
+  // Relations
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId])
+  @@map("expedition_offers")
+}
+
+// Expédition partie : la mission (figée), le score de l'équipe, le retour, et ce qu'elle a rapporté.
+model Expedition {
+  id        Int       @id @default(autoincrement())
+  playerId  Int       @map("player_id")
+  mission   Json
+  score     Float
+  startedAt DateTime  @default(now()) @map("started_at")
+  endsAt    DateTime  @map("ends_at")
+  claimedAt DateTime? @map("claimed_at")
+  // Lots tirés et exemplaires reçus, une fois récupérée
+  result    Json?
+
+  // Relations
+  player Player           @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  cards  ExpeditionCard[]
+
+  @@index([playerId, claimedAt])
+  @@map("expeditions")
+}
+
+// Carte partie en expédition : elle ne peut servir nulle part ailleurs tant que la ligne existe
+// (supprimée quand le joueur récupère l'expédition). Une carte ne part qu'une fois à la fois.
+model ExpeditionCard {
+  cardId       Int @id @map("card_id")
+  expeditionId Int @map("expedition_id")
+
+  // Relations
+  card       Card       @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  expedition Expedition @relation(fields: [expeditionId], references: [id], onDelete: Cascade)
+
+  @@index([expeditionId])
+  @@map("expedition_cards")
 }

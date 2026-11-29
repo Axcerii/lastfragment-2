@@ -26,7 +26,9 @@ export const db = {
 	held: [] as Row[],
 	offers: [] as Row[],
 	purchases: [] as Row[],
-	settings: [] as Row[]
+	settings: [] as Row[],
+	/** Cartes parties en expédition (`expedition_cards`). */
+	expeditionCards: [] as Row[]
 };
 
 export function resetDb() {
@@ -404,6 +406,10 @@ export const fakePrisma: Row = {
 			db.purchases.push(row);
 			return { ...row };
 		}
+	},
+
+	expeditionCard: {
+		count: async ({ where }: Row = {}) => db.expeditionCards.filter((r) => matches(r, where)).length
 	},
 
 	cardSettings: {

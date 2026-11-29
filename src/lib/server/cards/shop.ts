@@ -27,10 +27,11 @@ import {
 import type { OwnedCard, PackView, TemplateView } from '$lib/cards/types';
 import { prisma } from '../prisma';
 import { addStock, ensureWallet, PACK_ORDER, packsOf, printCopy, withRetry } from './boosters';
-import { CardError, getRules } from './settings';
+import { CardError, getRules, type CardRules } from './settings';
 import { backReader, forReader, ownedForReader, READ_ALL, type Viewer } from './secrets';
 import { line } from './text';
 import { expireTradesFor } from './trades';
+import { refuseAway } from './away';
 import { collectorName, COPY_INCLUDE, ownedView, setTotals, templateView } from './views';
 
 type Tx = Prisma.TransactionClient;
@@ -208,6 +209,37 @@ async function drawReward(tx: Tx, card: RewardCard, rates: Record<number, number
 }
 
 /**
+ * Donne une récompense dans une transaction en cours : fragments, boosters de la réserve (au-delà
+ * du maximum s'il le faut), boosters d'une série gardés à part, cartes neuves (notées dans leur
+ * historique). La réserve du joueur doit exister (`ensureWallet` avant la transaction). Rend les
+ * exemplaires créés. `origin` : « boutique », « quete ».
+ */
+export async function grantReward(tx: Tx, playerId: number, reward: ShopReward, rules: CardRules, origin: string): Promise<number[]> {
+	if (reward.points > 0) await tx.cardWallet.update({ where: { playerId }, data: { points: { increment: reward.points } } });
+	if (reward.boosters > 0) await addStock(tx, playerId, reward.boosters, rules);
+	for (const h of reward.held) {
+		await tx.cardHeldBooster.upsert({
+			where: { playerId_setId: { playerId, setId: h.setId } },
+			create: { playerId, setId: h.setId, count: h.count },
+			update: { count: { increment: h.count } }
+		});
+	}
+	const received: number[] = [];
+	for (const card of reward.cards) {
+		for (let i = 0; i < card.count; i++) {
+			const templateId = card.templateId ?? (await drawReward(tx, card, rules.rates));
+			const copy = templateId ? await printCopy(tx, templateId, playerId, origin, card.wear ?? undefined) : null;
+			if (!copy) throw new CardError(origin === 'boutique' ? 'Une carte de cette offre n’est plus disponible.' : 'Une carte de la récompense n’est plus disponible.', 409);
+			received.push(copy.id);
+		}
+	}
+	if (received.length) {
+		await tx.cardEvent.createMany({ data: received.map((cardId) => ({ cardId, kind: origin, toId: playerId })) });
+	}
+	return received;
+}
+
+/**
  * Conclut un échange : `rawPicks` donne, pour chaque ligne de cartes du prix, les exemplaires que
  * le joueur cède (vérifiés ici).
  */
@@ -225,13 +257,14 @@ export async function redeemOffer(playerId: number, offerId: number, rawPicks: u
 
 	const owned = price.cards.length
 		? await prisma.card.findMany({
-				where: { ownerId: playerId },
+				where: { ownerId: playerId, away: { is: null } },
 				select: { id: true, templateId: true, wear: true, pinned: true, template: { select: { setId: true, rarity: true } } }
 			})
 		: [];
 	const mine = new Map<number, CopyFacts>(
 		owned.map((c) => [c.id, { id: c.id, templateId: c.templateId, setId: c.template.setId, rarity: c.template.rarity, wear: c.wear, pinned: c.pinned }])
 	);
+	await refuseAway(rawPicks);
 	const picks = checkPicks(price.cards, rawPicks, mine);
 	if (!picks.ok) throw new CardError(picks.error);
 	const given = picks.value.flat();
@@ -261,34 +294,14 @@ export async function redeemOffer(playerId: number, offerId: number, rawPicks: u
 				}
 				if (given.length) {
 					const moved = await tx.card.updateMany({
-						where: { id: { in: given }, ownerId: playerId },
+						where: { id: { in: given }, ownerId: playerId, away: { is: null } },
 						data: { ownerId: null, pinned: false }
 					});
 					if (moved.count !== given.length) throw new CardError('Une des cartes choisies a changé de mains : recharge la page.', 409);
 					await tx.cardEvent.createMany({ data: given.map((cardId) => ({ cardId, kind: 'boutique', fromId: playerId })) });
 				}
 
-				if (reward.points > 0) await tx.cardWallet.update({ where: { playerId }, data: { points: { increment: reward.points } } });
-				if (reward.boosters > 0) await addStock(tx, playerId, reward.boosters, rules);
-				for (const h of reward.held) {
-					await tx.cardHeldBooster.upsert({
-						where: { playerId_setId: { playerId, setId: h.setId } },
-						create: { playerId, setId: h.setId, count: h.count },
-						update: { count: { increment: h.count } }
-					});
-				}
-				const received: number[] = [];
-				for (const card of reward.cards) {
-					for (let i = 0; i < card.count; i++) {
-						const templateId = card.templateId ?? (await drawReward(tx, card, rules.rates));
-						const copy = templateId ? await printCopy(tx, templateId, playerId, 'boutique', card.wear ?? undefined) : null;
-						if (!copy) throw new CardError('Une carte de cette offre n’est plus disponible.', 409);
-						received.push(copy.id);
-					}
-				}
-				if (received.length) {
-					await tx.cardEvent.createMany({ data: received.map((cardId) => ({ cardId, kind: 'boutique', toId: playerId })) });
-				}
+				const received = await grantReward(tx, playerId, reward, rules, 'boutique');
 
 				const detail: PurchaseDetail = {
 					given,

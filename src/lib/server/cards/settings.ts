@@ -92,6 +92,36 @@ export async function setCardsPublic(value: boolean) {
 	publicCache = { at: Date.now(), value };
 }
 
+// ─── Quêtes publiques ou cachées ──────────────────────────────────────────
+//
+// Les quêtes (aventures et expéditions) ont leur propre interrupteur, pour que le MJ puisse en
+// écrire avant de les montrer. Cachées, l'onglet Quêtes disparaît et ses pages sont en 404.
+
+let questsCache: { at: number; value: boolean } | null = null;
+
+export async function questsPublic(): Promise<boolean> {
+	if (questsCache && Date.now() - questsCache.at < 10_000) return questsCache.value;
+	const row = await prisma.cardSettings.findUnique({ where: { id: 1 }, select: { questsPublic: true } });
+	questsCache = { at: Date.now(), value: row?.questsPublic ?? false };
+	return questsCache.value;
+}
+
+export async function setQuestsPublic(value: boolean) {
+	await prisma.cardSettings.upsert({
+		where: { id: 1 },
+		create: { id: 1, rates: DEFAULT_RATES, questsPublic: value },
+		update: { questsPublic: value }
+	});
+	questsCache = { at: Date.now(), value };
+}
+
+/** Le visiteur peut-il voir les quêtes ? Le MJ, toujours ; sinon il faut le jeu et les quêtes publics. */
+export async function questsVisibleTo(user: App.Locals['user']): Promise<boolean> {
+	if (user?.isAdmin) return true;
+	const [cards, quests] = await Promise.all([cardsPublic(), questsPublic()]);
+	return cards && quests;
+}
+
 /** Le visiteur peut-il voir le jeu de cartes ? Le MJ, toujours. */
 export async function cardsVisibleTo(user: App.Locals['user']): Promise<boolean> {
 	return !!user?.isAdmin || (await cardsPublic());

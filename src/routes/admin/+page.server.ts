@@ -2,11 +2,11 @@ import { prisma } from '$lib/server/prisma';
 import { RESOURCES } from '$lib/server/admin/resources';
 import { getGameState, openContainers } from '$lib/server/sheet';
 import { readFlag } from '$lib/server/stats';
-import { cardsPublic, setCardsPublic } from '$lib/server/cards/settings';
+import { cardsPublic, questsPublic, setCardsPublic, setQuestsPublic } from '$lib/server/cards/settings';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
-	const [counts, players, state, drafts, cards] = await Promise.all([
+	const [counts, players, state, drafts, cards, quests] = await Promise.all([
 		// Compte générique : un modèle Prisma par ressource du back-office.
 		Promise.all(RESOURCES.map((r) => (prisma as any)[r.model].count() as Promise<number>)),
 		prisma.player.findMany({
@@ -16,7 +16,8 @@ export const load: PageServerLoad = async () => {
 		}),
 		getGameState(),
 		prisma.draft.count(),
-		cardsPublic()
+		cardsPublic(),
+		questsPublic()
 	]);
 
 	return {
@@ -29,7 +30,8 @@ export const load: PageServerLoad = async () => {
 		players,
 		access: openContainers(state),
 		drafts,
-		cardsPublic: cards
+		cardsPublic: cards,
+		questsPublic: quests
 	};
 };
 
@@ -53,5 +55,12 @@ export const actions: Actions = {
 		const visible = (await request.formData()).get('public') === 'true';
 		await setCardsPublic(visible);
 		return { cardsMessage: visible ? 'Le jeu de cartes est public.' : 'Le jeu de cartes est caché aux joueurs.' };
+	},
+
+	/** Montre les quêtes (aventures et expéditions) aux joueurs, ou les cache pour les écrire tranquillement. */
+	quests: async ({ request }) => {
+		const visible = (await request.formData()).get('public') === 'true';
+		await setQuestsPublic(visible);
+		return { questsMessage: visible ? 'Les quêtes sont publiques.' : 'Les quêtes sont cachées aux joueurs.' };
 	}
 };

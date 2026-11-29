@@ -42,8 +42,9 @@ export async function proposeTrade(
 
 	const cards = await prisma.card.findMany({
 		where: { id: { in: [...offered, ...requested] } },
-		select: { id: true, ownerId: true }
+		select: { id: true, ownerId: true, away: { select: { cardId: true } } }
 	});
+	if (cards.some((c) => c.away)) throw new CardError('Une de ces cartes est partie en expédition : elle revient à la fin de l’expédition.', 409);
 	const ownerOf = new Map(cards.map((c) => [c.id, c.ownerId]));
 	if (offered.some((id) => ownerOf.get(id) !== fromId)) throw new CardError('Une des cartes proposées ne t’appartient plus.', 409);
 	if (requested.some((id) => ownerOf.get(id) !== toId)) throw new CardError('Une des cartes demandées a changé de mains.', 409);
@@ -93,7 +94,7 @@ export async function acceptTrade(tradeId: number, userId: number) {
 			for (const item of trade.items) {
 				const [giver, receiver] = item.offered ? [trade.fromId, trade.toId] : [trade.toId, trade.fromId];
 				const moved = await tx.card.updateMany({
-					where: { id: item.cardId, ownerId: giver },
+					where: { id: item.cardId, ownerId: giver, away: { is: null } },
 					data: { ownerId: receiver, pinned: false }
 				});
 				if (moved.count !== 1) throw new StaleTrade();

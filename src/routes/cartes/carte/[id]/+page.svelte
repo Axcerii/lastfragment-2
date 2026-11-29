@@ -117,6 +117,10 @@
                     <span>
                         {#if e.kind === "boutique"}
                             {#if e.from}Cédée en boutique par <strong>{e.from}</strong>{:else}Obtenue en boutique par <strong>{e.to ?? "?"}</strong>{/if}
+                        {:else if e.kind === "expedition"}
+                            Rapportée d’expédition par <strong>{e.to ?? "?"}</strong>
+                        {:else if e.kind === "quete"}
+                            {#if e.from}Montrée pour une quête par <strong>{e.from}</strong>{:else}Reçue en récompense de quête par <strong>{e.to ?? "?"}</strong>{/if}
                         {:else}
                         {EVENTS[e.kind] ?? e.kind}
                         {#if e.kind === "echange" || e.kind === "transfert"}

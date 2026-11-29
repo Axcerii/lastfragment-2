@@ -127,6 +127,13 @@ describe('boutique : échange', () => {
 		expect(db.purchases).toHaveLength(0);
 	});
 
+	it('refuse une carte partie en expédition, sans rien changer', async () => {
+		db.expeditionCards.push({ cardId: 3, expeditionId: 1 });
+		await expect(redeemOffer(1, 1, [[1, 2, 3]])).rejects.toThrow(/expédition/);
+		expect(owner(3)).toBe(1);
+		expect(db.purchases).toHaveLength(0);
+	});
+
 	it('refuse une carte qui ne correspond pas à la ligne (une Rare pour des Communes)', async () => {
 		await expect(redeemOffer(1, 1, [[1, 3, 4]])).rejects.toThrow(/ne convient pas/);
 		expect(owner(4)).toBe(1);

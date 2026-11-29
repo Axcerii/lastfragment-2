@@ -22,6 +22,11 @@ const ACCOUNTS = {
 };
 
 async function clean() {
+	await prisma.expedition.deleteMany({ where: { player: { login: { startsWith: 'dev_' } } } });
+	// Quête et carte de démonstration : la suppression de la quête emporte chapitres, étapes et avancées.
+	await prisma.quest.deleteMany({ where: { title: { startsWith: TAG } } });
+	await prisma.card.deleteMany({ where: { template: { name: { startsWith: TAG } } } });
+	await prisma.cardTemplate.deleteMany({ where: { name: { startsWith: TAG } } });
 	await prisma.player.deleteMany({ where: { login: { startsWith: 'dev_' } } });
 	await prisma.itemInPlayer.deleteMany({ where: { item: { name: { startsWith: TAG } } } });
 	await prisma.character.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -62,7 +67,7 @@ async function seed() {
 	});
 
 	const hash = (password) => bcrypt.hash(password, 10);
-	await prisma.player.create({
+	const mj = await prisma.player.create({
 		data: { login: ACCOUNTS.mj.login, password: await hash(ACCOUNTS.mj.password), role: ACCOUNTS.mj.role, team: 0 }
 	});
 	const player = await prisma.player.create({
@@ -138,6 +143,111 @@ async function seed() {
 	await prisma.badge.create({
 		data: { badges: 'Aqua:Goliath', name: `${TAG} Marée de boue`, description: 'Ralentit tous les ennemis proches pendant un tour.' }
 	});
+
+	await seedQuest(mj.id, player.id);
+}
+
+/**
+ * Quête de démonstration : deux chapitres, un choix, une énigme, une demande précise
+ * (« Légendaire Personnage, lignée Goliath, usure ≥ 0,90 ») et un verrou collectif de trois cartes
+ * Goliath. La carte qui convient est créée « retirée » (elle ne tombe d'aucun booster) et donnée
+ * en deux exemplaires au joueur, un au MJ.
+ */
+async function seedQuest(mjId, playerId) {
+	const template = await prisma.cardTemplate.create({
+		data: {
+			type: 'personnage',
+			rarity: 4,
+			name: `${TAG} Gardien d’argile`,
+			status: 'retiree',
+			inAll: false,
+			printed: 3,
+			face: {
+				subtitle: 'Carte de démonstration',
+				dragons: 'Goliath-Pura',
+				accent: '#84583C',
+				finish: 'or',
+				frame: 'sport',
+				facts: [{ label: 'Pays', value: 'Mudan' }]
+			}
+		}
+	});
+	await prisma.card.createMany({
+		data: [
+			{ templateId: template.id, ownerId: playerId, serial: 1, wear: 0.93, origin: 'mj' },
+			{ templateId: template.id, ownerId: playerId, serial: 2, wear: 0.95, origin: 'mj' },
+			{ templateId: template.id, ownerId: mjId, serial: 3, wear: 0.61, origin: 'mj' }
+		]
+	});
+
+	const goliath = { templateId: null, setId: null, rarity: null, rarityUp: false, wear: null, wearUp: false, lineage: 'Goliath' };
+	const quest = await prisma.quest.create({
+		data: {
+			title: `${TAG} Le Col des Murmures`,
+			slug: 'dev-le-col-des-murmures',
+			status: 'publiee',
+			summary: 'Une brume étrange descend du col. Ceux qui s’y aventurent reviennent en parlant d’une **voix**.'
+		}
+	});
+	const ch1 = await prisma.questChapter.create({
+		data: {
+			questId: quest.id,
+			position: 1,
+			title: 'La brume',
+			lock: {
+				kind: 'cartes',
+				title: 'Le sceau du sanctuaire',
+				text: 'Le sceau ne cède qu’à la terre de *Goliath*. Montrez ensemble **trois cartes** de sa lignée.',
+				lines: [{ ...goliath, target: 3 }],
+				reward: { points: 10, boosters: 0, held: [], cards: [] }
+			}
+		}
+	});
+	const ch2 = await prisma.questChapter.create({ data: { questId: quest.id, position: 2, title: 'Le secret du roi' } });
+
+	const step = (chapterId, position, title, blocks, gate, reward = undefined) =>
+		prisma.questStep.create({ data: { chapterId, position, title, blocks, gate, ...(reward ? { reward } : {}) } });
+	const s1 = await step(ch1.id, 1, 'Le carrefour', [
+		{ kind: 'texte', text: '## Le carrefour\nLa brume est si épaisse que tu ne vois plus tes mains.\n\nDeux chemins s’ouvrent devant toi.' },
+		{ kind: 'dialogue', characterId: null, name: 'Une voix dans la brume', portrait: null, text: '« Le ruisseau ment. Le col, lui, se souvient. »' }
+	], { kind: 'suite', label: 'Continuer', next: null });
+	const s2 = await step(ch1.id, 2, 'Le ruisseau', [
+		{ kind: 'texte', text: 'Une pierre gravée barre le passage :\n\n> Je cours sans jambes, je murmure sans bouche.\n> Qui suis-je ?' }
+	], { kind: 'enigme', answers: ['une rivière', 'la rivière', 'le ruisseau'], hint: 'Écoute ce qui coule à tes pieds.', next: null });
+	const s3 = await step(ch1.id, 3, 'Le col', [
+		{ kind: 'texte', text: 'Au sommet, une statue d’argile tend la main. Elle attend qu’on lui montre un **gardien** aussi abîmé qu’elle.' }
+	], { kind: 'cartes', label: 'Montrer', lines: [{ ...goliath, rarity: 4, type: 'personnage', wearMin: 0.9, count: 1 }], next: null }, { points: 5, boosters: 0, held: [], cards: [] });
+	const s4 = await step(ch1.id, 4, 'Le sanctuaire', [{ kind: 'texte', text: 'La brume se dissipe. Devant toi, les portes du sanctuaire.' }], {
+		kind: 'fin',
+		label: 'Terminer le chapitre'
+	});
+	await prisma.questStep.update({
+		where: { id: s1.id },
+		data: { gate: { kind: 'choix', options: [{ label: 'Suivre le ruisseau', next: s2.id }, { label: 'Grimper vers le col', next: s3.id }] } }
+	});
+	await prisma.questStep.update({ where: { id: s2.id }, data: { gate: { kind: 'enigme', answers: ['une rivière', 'la rivière', 'le ruisseau'], hint: 'Écoute ce qui coule à tes pieds.', next: s4.id } } });
+	await prisma.questStep.update({
+		where: { id: s3.id },
+		data: { gate: { kind: 'cartes', label: 'Montrer', lines: [{ ...goliath, rarity: 4, type: 'personnage', wearMin: 0.9, count: 1 }], next: s4.id } }
+	});
+	await prisma.questChapter.update({ where: { id: ch1.id }, data: { startStepId: s1.id } });
+
+	// Expéditions : quatre cartes de plus pour que le joueur puisse composer une équipe de cinq.
+	const extra = [
+		['monstre', 2, `${TAG} Chapardeur de démo`, 'Yinva', 0.52],
+		['arme', 3, `${TAG} Lame de démo`, 'Pura', 0.08],
+		['objet', 1, `${TAG} Fiole de démo`, 'Aqua', 0.3],
+		['lieu', 2, `${TAG} Col de démo`, 'Goliath', 0.71]
+	];
+	for (const [type, rarity, name, dragons, wear] of extra) {
+		const t = await prisma.cardTemplate.create({
+			data: { type, rarity, name, status: 'retiree', inAll: false, printed: 1, face: { subtitle: 'Carte de démonstration', dragons } }
+		});
+		await prisma.card.create({ data: { templateId: t.id, ownerId: playerId, serial: 1, wear, origin: 'mj' } });
+	}
+
+	const e1 = await step(ch2.id, 1, 'Épilogue', [{ kind: 'texte', text: 'Le roi t’attendait. *Tu en as mis, du temps.*' }], { kind: 'fin', label: 'Terminer l’aventure' });
+	await prisma.questChapter.update({ where: { id: ch2.id }, data: { startStepId: e1.id } });
 }
 
 await clean();
