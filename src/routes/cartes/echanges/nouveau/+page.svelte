@@ -1,32 +1,51 @@
 <script lang="ts">
     // Proposition d'échange : on coche ses cartes à donner et celles qu'on demande, exemplaire par
     // exemplaire (deux exemplaires d'une même carte n'ont ni le même numéro ni la même usure).
+    // Le serveur n'envoie qu'un côté et qu'une page à la fois (onglet, recherche et page dans
+    // l'adresse) ; les cartes cochées restent cochées d'une page ou d'un onglet à l'autre.
     import { enhance } from "$app/forms";
+    import { goto } from "$app/navigation";
+    import { page } from "$app/state";
     import { untrack } from "svelte";
-    import { matches } from "$lib/components/table/MediaPicker.svelte";
     import CollectibleCard from "$lib/components/cards/CollectibleCard.svelte";
-    import { formatSerial, formatWear, type CopyView, type TemplateView } from "$lib/cards/types";
+    import { formatSerial, formatWear } from "$lib/cards/types";
     import { portrait } from "$lib/game/labels";
 
     let { data, form } = $props();
 
-    let tab = $state<"donne" | "demande">("donne");
-    let query = $state("");
+    let query = $state(untrack(() => (data.step === "cartes" ? data.query : "")));
     let message = $state("");
     let sending = $state(false);
     let offered = $state<number[]>(untrack(() => (data.step === "cartes" && data.give ? [data.give] : [])));
     let requested = $state<number[]>(untrack(() => (data.step === "cartes" && data.want ? [data.want] : [])));
-    if (untrack(() => data.step === "cartes" && data.want && !data.give)) tab = "demande";
 
-    let pool = $derived(data.step === "cartes" ? (tab === "donne" ? data.mine : data.partner) : null);
+    let tab = $derived(data.step === "cartes" ? data.side : "donne");
     let picked = $derived(tab === "donne" ? offered : requested);
 
-    type Pool = { templates: Record<number, TemplateView>; copies: (CopyView & { templateId: number })[] };
+    /** Change l'onglet, la recherche ou la page dans l'adresse ; le serveur renvoie la bonne page. */
+    function show(changes: { cote?: string; q?: string; p?: number }, scroll = false) {
+        const params = new URLSearchParams(page.url.searchParams);
+        if (changes.cote !== undefined) params.set("cote", changes.cote);
+        if (changes.q !== undefined) {
+            if (changes.q) params.set("q", changes.q);
+            else params.delete("q");
+        }
+        // Un autre onglet ou une autre recherche repart de la première page.
+        if (changes.p && changes.p > 1) params.set("p", String(changes.p));
+        else params.delete("p");
+        goto(`?${params}`, { keepFocus: true, noScroll: !scroll, replaceState: !scroll });
+    }
 
-    function filtered(pool: Pool) {
-        return pool.copies
-            .filter((c) => !query || matches(pool.templates[c.templateId].name, query))
-            .sort((a, b) => pool.templates[b.templateId].rarity - pool.templates[a.templateId].rarity || a.wear - b.wear);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function search() {
+        clearTimeout(timer);
+        timer = setTimeout(() => show({ q: query.trim() }), 300);
+    }
+
+    function switchTab(side: "donne" | "demande") {
+        if (side === tab) return;
+        query = "";
+        show({ cote: side, q: "" });
     }
 
     function toggle(list: number[], id: number, max: number) {
@@ -59,20 +78,24 @@
         {#if form?.error}<p class="message-error" role="alert">{form.error}</p>{/if}
 
         <div class="tabs" role="tablist" aria-label="Côté de l’échange">
-            <button type="button" role="tab" aria-selected={tab === "donne"} class:on={tab === "donne"} onclick={() => (tab = "donne")}>
+            <button type="button" role="tab" aria-selected={tab === "donne"} class:on={tab === "donne"} onclick={() => switchTab("donne")}>
                 Tu donnes <span>{offered.length}</span>
             </button>
-            <button type="button" role="tab" aria-selected={tab === "demande"} class:on={tab === "demande"} onclick={() => (tab = "demande")}>
+            <button type="button" role="tab" aria-selected={tab === "demande"} class:on={tab === "demande"} onclick={() => switchTab("demande")}>
                 Tu demandes <span>{requested.length}</span>
             </button>
         </div>
-        <input type="search" placeholder="Chercher une carte…" bind:value={query} aria-label="Chercher une carte" />
+        <input type="search" placeholder="Chercher une carte…" bind:value={query} oninput={search} aria-label="Chercher une carte" />
 
-        {#if !pool || pool.copies.length === 0}
-            <p class="muted">{tab === "donne" ? "Tu n’as aucune carte à donner." : `${data.partner.owner.name} n’a aucune carte.`}</p>
+        {#if data.pool.total === 0}
+            <p class="muted">
+                {#if data.query}Aucune carte ne correspond.
+                {:else}{tab === "donne" ? "Tu n’as aucune carte à donner." : `${data.partner.owner.name} n’a aucune carte.`}{/if}
+            </p>
         {:else}
+            {@const pool = data.pool}
             <div class="grid">
-                {#each filtered(pool) as copy (copy.id)}
+                {#each pool.copies as copy (copy.id)}
                     {@const on = picked.includes(copy.id)}
                     <button
                         type="button"
@@ -90,6 +113,13 @@
                     </button>
                 {/each}
             </div>
+            {#if pool.pages > 1}
+                <nav class="pager" aria-label="Pages">
+                    <button type="button" class="btn btn-small" disabled={pool.page === 0} onclick={() => show({ p: pool.page }, true)} aria-label="Page précédente">‹</button>
+                    <span>Page <strong>{pool.page + 1}</strong> sur {pool.pages} <span class="muted">· {pool.total} cartes</span></span>
+                    <button type="button" class="btn btn-small" disabled={pool.page >= pool.pages - 1} onclick={() => show({ p: pool.page + 2 }, true)} aria-label="Page suivante">›</button>
+                </nav>
+            {/if}
         {/if}
 
         <form
@@ -253,6 +283,19 @@
         background: var(--accent);
         color: var(--background);
         font-weight: 700;
+    }
+
+    .pager {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .pager .btn {
+        min-width: 2.75rem;
+        font-size: 1.2rem;
     }
 
     .send {

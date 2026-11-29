@@ -27,10 +27,14 @@ const failWith = (e: unknown) => {
 	throw e;
 };
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
 	requireAdmin(locals);
+	const get = (name: string) => url.searchParams.get(name) ?? '';
+	const rarity = /^[1-5]$/.test(get('rarete')) ? Number(get('rarete')) : 0;
+	const order = get('ordre') === 'usee' || get('ordre') === 'neuve' ? (get('ordre') as 'usee' | 'neuve') : 'carte';
+	const page = /^\d{1,6}$/.test(get('p')) ? Math.max(0, Number(get('p')) - 1) : 0;
 	try {
-		return await playerCards(playerId(params.id));
+		return await playerCards(playerId(params.id), { query: get('q'), rarity, order, page });
 	} catch (e) {
 		if (e instanceof CardError) error(e.status, e.message);
 		throw e;

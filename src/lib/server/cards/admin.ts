@@ -84,18 +84,67 @@ export interface AdminCopy {
 	};
 }
 
-export async function playerCards(playerId: number) {
+/** Exemplaires par page dans la collection d'un joueur (espace MJ). */
+export const ADMIN_COPIES_PAGE = 50;
+
+export type AdminOrder = 'carte' | 'usee' | 'neuve';
+
+export interface AdminCopyFilter {
+	/** Nom de carte, code de série ou numéro d'exemplaire. */
+	query?: string;
+	rarity?: number;
+	order?: AdminOrder;
+	/** À partir de 0. */
+	page?: number;
+}
+
+export async function playerCards(playerId: number, filter: AdminCopyFilter = {}) {
 	const player = await prisma.player.findUnique({
 		where: { id: playerId },
 		select: { id: true, login: true, characterId: true, character: { select: { name: true, image: true } }, cardWallet: true }
 	});
 	if (!player) throw new CardError('Joueur introuvable.', 404);
 
+	// Une page de la collection à la fois (filtres, tri et pages faits par la base) : un joueur à
+	// des milliers de cartes ne doit pas tout faire charger. Les compteurs sont calculés à part.
+	const query = (filter.query ?? '').trim().slice(0, 60);
+	const serial = /^\d{1,9}$/.test(query) ? Number(query) : null;
+	const where = {
+		ownerId: playerId,
+		...(filter.rarity ? { template: { rarity: filter.rarity } } : {}),
+		...(query
+			? {
+					OR: [
+						{ template: { name: { contains: query } } },
+						{ template: { set: { code: { contains: query } } } },
+						...(serial !== null ? [{ serial }] : [])
+					]
+				}
+			: {})
+	};
+	const orderBy =
+		filter.order === 'usee'
+			? [{ wear: 'desc' as const }, { id: 'asc' as const }]
+			: filter.order === 'neuve'
+				? [{ wear: 'asc' as const }, { id: 'asc' as const }]
+				: [{ templateId: 'asc' as const }, { serial: 'asc' as const }];
+	const [total, matching, distinct, uniques, pinned] = await Promise.all([
+		prisma.card.count({ where: { ownerId: playerId } }),
+		prisma.card.count({ where }),
+		prisma.card.findMany({ where: { ownerId: playerId }, select: { templateId: true }, distinct: ['templateId'] }),
+		prisma.card.count({ where: { ownerId: playerId, template: { rarity: { gte: UNIQUE_RARITY } } } }),
+		prisma.card.count({ where: { ownerId: playerId, pinned: true } })
+	]);
+	const pages = Math.max(1, Math.ceil(matching / ADMIN_COPIES_PAGE));
+	const page = Math.min(pages - 1, Math.max(0, Math.floor(filter.page ?? 0)));
+
 	const [rules, cards, openings, templates, players, pendingTrades, held, sets] = await Promise.all([
 		getRules(),
 		prisma.card.findMany({
-			where: { ownerId: playerId },
-			orderBy: [{ templateId: 'asc' }, { serial: 'asc' }],
+			where,
+			orderBy,
+			skip: page * ADMIN_COPIES_PAGE,
+			take: ADMIN_COPIES_PAGE,
 			include: { template: { include: { set: { select: { code: true } } } } }
 		}),
 		prisma.cardOpening.findMany({
@@ -171,11 +220,12 @@ export async function playerCards(playerId: number) {
 		sets,
 		rules: { max: rules.max, minutes: rules.minutes, starter: rules.starter },
 		copies,
+		list: { query, rarity: filter.rarity ?? 0, order: filter.order ?? 'carte', page, pages, matching },
 		stats: {
-			copies: copies.length,
-			distinct: new Set(copies.map((c) => c.template.id)).size,
-			uniques: copies.filter((c) => c.template.rarity >= UNIQUE_RARITY).length,
-			pinned: copies.filter((c) => c.pinned).length,
+			copies: total,
+			distinct: distinct.length,
+			uniques,
+			pinned,
 			pendingTrades
 		},
 		openings: openings.map((o) => ({

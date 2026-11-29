@@ -2,6 +2,9 @@
     // Page d'un joueur dans l'espace MJ : sa réserve de boosters, ses ouvertures, et ses cartes
     // (don, retrait vers la réserve du MJ, déplacement vers un autre joueur, vitrine).
     import { enhance } from "$app/forms";
+    import { goto } from "$app/navigation";
+    import { page } from "$app/state";
+    import { untrack } from "svelte";
     import Countdown from "$lib/components/cards/Countdown.svelte";
     import { portrait } from "$lib/game/labels";
     import { formatSerial, formatWear, padNumber, RARITIES, rarityLabel, wearTier } from "$lib/cards/types";
@@ -10,35 +13,44 @@
 
     const UNSEEN_DAYS = 14;
 
-    // ─── Cartes : filtre et sélection ───
-    let query = $state("");
-    let rarity = $state(0);
-    let order = $state<"carte" | "usee" | "neuve">("carte");
+    // ─── Cartes : filtre, pages et sélection ───
+    // Filtres, tri et pages passent par l'adresse : le serveur ne renvoie qu'une page à la fois.
+    let query = $state(untrack(() => data.list.query));
+    let rarity = $state(untrack(() => data.list.rarity));
+    let order = $state(untrack(() => data.list.order));
     let selected = $state<number[]>([]);
 
     const normalize = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-    let shown = $derived(
-        data.copies
-            .filter(
-                (c) =>
-                    (!rarity || c.template.rarity === rarity) &&
-                    (!query || normalize(`${c.template.name} ${c.template.set ?? ""} ${c.serial}`).includes(normalize(query))),
-            )
-            // Par carte (ordre du serveur), ou par état : les plus usées d'abord ou les mieux conservées.
-            .sort((a, b) => (order === "usee" ? b.wear - a.wear : order === "neuve" ? a.wear - b.wear : 0)),
-    );
+    let shown = $derived(data.copies);
     let allShown = $derived(shown.length > 0 && shown.every((c) => selected.includes(c.id)));
+
+    function show(p = 1, scroll = false) {
+        const params = new URLSearchParams(page.url.searchParams);
+        const set = (name: string, value: string) => (value ? params.set(name, value) : params.delete(name));
+        set("q", query.trim());
+        set("rarete", rarity ? String(rarity) : "");
+        set("ordre", order === "carte" ? "" : order);
+        set("p", p > 1 ? String(p) : "");
+        goto(`?${params}`, { keepFocus: true, noScroll: !scroll, replaceState: !scroll });
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function search() {
+        clearTimeout(timer);
+        timer = setTimeout(() => show(), 300);
+    }
 
     function toggleAll() {
         const ids = shown.map((c) => c.id);
         selected = allShown ? selected.filter((id) => !ids.includes(id)) : [...new Set([...selected, ...ids])];
     }
 
-    // Les exemplaires partis (retirés, déplacés) ne restent pas cochés.
-    $effect(() => {
-        const present = new Set(data.copies.map((c) => c.id));
-        if (selected.some((id) => !present.has(id))) selected = selected.filter((id) => present.has(id));
-    });
+    // Les cases cochées survivent aux changements de page ; elles sont vidées après une action en lot
+    // réussie (les exemplaires retirés ou déplacés ne sont plus là).
+    const batch = () => async ({ result, update }: { result: { type: string }; update: (o?: { reset?: boolean }) => Promise<void> }) => {
+        if (result.type === "success") selected = [];
+        await update({ reset: false });
+    };
 
     // ─── Don d'une carte ───
     let giveQuery = $state("");
@@ -158,12 +170,12 @@
         <header class="bar">
             <h2>Collection</h2>
             <div class="filters">
-                <input type="search" placeholder="Nom, série, n°…" bind:value={query} aria-label="Chercher dans la collection" />
-                <select bind:value={rarity} aria-label="Rareté">
+                <input type="search" placeholder="Nom, série, n°…" bind:value={query} oninput={search} aria-label="Chercher dans la collection" />
+                <select bind:value={rarity} onchange={() => show()} aria-label="Rareté">
                     <option value={0}>Toutes raretés</option>
                     {#each RARITIES as label, i (label)}<option value={i + 1}>{label}</option>{/each}
                 </select>
-                <select bind:value={order} aria-label="Ordre">
+                <select bind:value={order} onchange={() => show()} aria-label="Ordre">
                     <option value="carte">Par carte</option>
                     <option value="usee">État : plus usées d’abord</option>
                     <option value="neuve">État : mieux conservées d’abord</option>
@@ -171,10 +183,11 @@
             </div>
         </header>
 
-        {#if data.copies.length === 0}
+        {#if data.stats.copies === 0}
             <p class="muted">Aucune carte pour l’instant.</p>
         {:else}
-            <form method="POST" use:enhance={keep}>
+            <form method="POST" use:enhance={batch}>
+                {#each selected as id (id)}<input type="hidden" name="cards" value={id} />{/each}
                 <div class="actions">
                     <span class="muted small">{selected.length} cochée{selected.length > 1 ? "s" : ""}</span>
                     <button class="btn btn-small btn-danger" formaction="?/remove" disabled={!selected.length}
@@ -205,7 +218,7 @@
                         <tbody>
                             {#each shown as c (c.id)}
                                 <tr style="--c: var(--rarity-{c.template.rarity})">
-                                    <td><input type="checkbox" name="cards" value={c.id} bind:group={selected} aria-label="Cocher {c.template.name} {formatSerial(c.serial, c.template.maxPrints)}" /></td>
+                                    <td><input type="checkbox" value={c.id} bind:group={selected} aria-label="Cocher {c.template.name} {formatSerial(c.serial, c.template.maxPrints)}" /></td>
                                     <td class="name">
                                         {#if c.template.thumb}<img src={c.template.thumb} alt="" loading="lazy" />{:else}<span class="blank"></span>{/if}
                                         <a href="/cartes/carte/{c.id}">{c.template.name}</a>
@@ -224,6 +237,13 @@
                         </tbody>
                     </table>
                 </div>
+                {#if data.list.pages > 1}
+                    <nav class="pager" aria-label="Pages">
+                        <button type="button" class="btn btn-small" disabled={data.list.page === 0} onclick={() => show(data.list.page, true)} aria-label="Page précédente">‹</button>
+                        <span>Page <strong>{data.list.page + 1}</strong> sur {data.list.pages} <span class="muted small">· {data.list.matching} carte{data.list.matching > 1 ? "s" : ""}</span></span>
+                        <button type="button" class="btn btn-small" disabled={data.list.page >= data.list.pages - 1} onclick={() => show(data.list.page + 2, true)} aria-label="Page suivante">›</button>
+                    </nav>
+                {/if}
             </form>
         {/if}
     </section>
@@ -471,5 +491,19 @@
 
     .pin {
         color: var(--primary);
+    }
+
+    .pager {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        padding-top: 0.5rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .pager .btn {
+        min-width: 2.75rem;
+        font-size: 1.2rem;
     }
 </style>
