@@ -33,10 +33,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const partner = await prisma.player.findUnique({ where: { id: partnerId }, select: COLLECTOR_SELECT });
 	if (!partner) error(404, 'Ce joueur n’existe pas.');
 
-	// Cartes proposées d'emblée (lien « échanger cette carte ») : seulement si elles sont encore là.
+	// Cartes proposées d'emblée (lien « échanger cette carte ») : seulement si elles sont encore là,
+	// et pas parties en expédition.
 	const [giveOk, wantOk] = await Promise.all([
-		give ? prisma.card.count({ where: { id: give, ownerId: user.id } }) : 0,
-		want ? prisma.card.count({ where: { id: want, ownerId: partnerId } }) : 0
+		give ? prisma.card.count({ where: { id: give, ownerId: user.id, away: { is: null } } }) : 0,
+		want ? prisma.card.count({ where: { id: want, ownerId: partnerId, away: { is: null } } }) : 0
 	]);
 
 	// Un seul côté chargé à la fois, page par page : jamais toute une collection d'un coup.

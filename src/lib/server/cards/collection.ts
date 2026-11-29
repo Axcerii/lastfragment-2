@@ -124,7 +124,7 @@ export interface CopiesPage {
  * Une page des exemplaires de `playerId`, filtrés par nom de carte, les plus rares d'abord puis
  * les mieux conservés. Pour les écrans qui n'ont pas besoin de toute la collection d'un coup :
  * un joueur à plusieurs milliers de cartes ne doit pas tout faire charger. Mêmes règles de
- * secret que `collectionOf`.
+ * secret que `collectionOf`. Sert aux échanges : les cartes parties en expédition n'y sont pas.
  */
 export async function copiesPage(
 	playerId: number,
@@ -133,7 +133,7 @@ export async function copiesPage(
 ): Promise<CopiesPage> {
 	const name = query.trim().slice(0, 60);
 	// Interclassement MySQL par défaut : « contains » ignore déjà la casse et les accents.
-	const where = { ownerId: playerId, ...(name ? { template: { name: { contains: name } } } : {}) };
+	const where = { ownerId: playerId, away: { is: null }, ...(name ? { template: { name: { contains: name } } } : {}) };
 	const [total, canRead, totals] = await Promise.all([
 		prisma.card.count({ where }),
 		viewer?.id === playerId ? READ_ALL : backReader(viewer),
