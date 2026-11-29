@@ -1,0 +1,350 @@
+/*
+ * Habillage « jeu » des quêtes et des expéditions : boutons en laiton, parchemins, cadres dorés,
+ * sceaux de cire, petites animations. Classes préfixées `qx-` pour ne rien toucher ailleurs ;
+ * importé par les pages des joueurs (Aventures, journal, Expéditions).
+ */
+
+:root {
+	--qx-gold: #d2b674;
+	--qx-gold-hi: #f3dfa8;
+	--qx-gold-lo: #8a6a2e;
+	--qx-ink: #2a2017;
+	--qx-ink-soft: #5a4632;
+	--qx-parchment: #e8dcc0;
+	--qx-parchment-dark: #d3c29c;
+	--qx-wax: #8e2a2a;
+	--qx-night: #14110d;
+	--qx-panel: #1d1a15;
+}
+
+/* ─── Boutons ─────────────────────────────────────────────────────────── */
+
+.qx-btn {
+	box-sizing: border-box;
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.55rem;
+	min-height: 46px;
+	padding: 0 1.5rem;
+	border: 1px solid var(--qx-gold-hi);
+	border-radius: 6px;
+	background:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%),
+		linear-gradient(180deg, var(--qx-gold) 0%, #b8954f 55%, var(--qx-gold-lo) 100%);
+	box-shadow:
+		0 0 0 1px rgba(0, 0, 0, 0.6),
+		inset 0 -2px 0 rgba(0, 0, 0, 0.25),
+		0 6px 18px rgba(0, 0, 0, 0.45);
+	color: var(--qx-ink);
+	font-family: var(--titleFont);
+	font-size: 1.05rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-shadow: 0 1px 0 rgba(255, 240, 200, 0.45);
+	text-decoration: none;
+	cursor: pointer;
+	overflow: hidden;
+	transition:
+		transform 0.18s ease,
+		box-shadow 0.25s ease,
+		filter 0.25s ease;
+}
+
+/* Reflet qui traverse le bouton au survol. */
+.qx-btn::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+	transform: translateX(-120%);
+	transition: transform 0.6s ease;
+	pointer-events: none;
+}
+
+.qx-btn:hover:not(:disabled) {
+	transform: translateY(-2px);
+	filter: brightness(1.07);
+	box-shadow:
+		0 0 0 1px rgba(0, 0, 0, 0.6),
+		inset 0 -2px 0 rgba(0, 0, 0, 0.25),
+		0 0 22px rgba(210, 182, 116, 0.55),
+		0 10px 24px rgba(0, 0, 0, 0.5);
+}
+
+.qx-btn:hover:not(:disabled)::after {
+	transform: translateX(120%);
+}
+
+.qx-btn:active:not(:disabled) {
+	transform: translateY(1px);
+}
+
+.qx-btn:disabled {
+	cursor: not-allowed;
+	filter: grayscale(0.85) brightness(0.6);
+}
+
+.qx-btn--lg {
+	min-height: 56px;
+	padding: 0 2rem;
+	font-size: 1.2rem;
+}
+
+.qx-btn--sm {
+	min-height: 36px;
+	padding: 0 1rem;
+	font-size: 0.9rem;
+}
+
+.qx-btn--accent {
+	border-color: #f6d9e5;
+	background:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%),
+		linear-gradient(180deg, #edc6d6 0%, var(--accent) 50%, #a9768c 100%);
+}
+
+.qx-btn--accent:hover:not(:disabled) {
+	box-shadow:
+		0 0 0 1px rgba(0, 0, 0, 0.6),
+		0 0 22px rgba(229, 184, 204, 0.6),
+		0 10px 24px rgba(0, 0, 0, 0.5);
+}
+
+.qx-btn--ghost {
+	border-color: color-mix(in srgb, var(--qx-gold) 70%, transparent);
+	background: rgba(20, 17, 13, 0.65);
+	color: var(--qx-gold-hi);
+	text-shadow: none;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.qx-btn--ghost:hover:not(:disabled) {
+	background: rgba(210, 182, 116, 0.14);
+}
+
+/* ─── Titres et ornements ─────────────────────────────────────────────── */
+
+.qx-title {
+	margin: 0;
+	font-family: var(--titleFont);
+	font-weight: 600;
+	line-height: 1.02;
+	letter-spacing: 0.01em;
+	background: linear-gradient(180deg, #fff3cf 0%, var(--qx-gold) 55%, #9c7a3c 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	text-wrap: balance;
+	filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+
+.qx-kicker {
+	margin: 0;
+	font-size: 0.68rem;
+	font-weight: 600;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--qx-gold);
+}
+
+/* ◆ ──── ◆ */
+.qx-divider {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	color: var(--qx-gold);
+	font-size: 0.6rem;
+}
+
+.qx-divider::before,
+.qx-divider::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--qx-gold) 70%, transparent), transparent);
+}
+
+/* ─── Cadres ──────────────────────────────────────────────────────────── */
+
+/* Panneau sombre à double filet doré, coins marqués. */
+.qx-frame {
+	position: relative;
+	border: 1px solid color-mix(in srgb, var(--qx-gold) 45%, transparent);
+	border-radius: 8px;
+	background:
+		radial-gradient(120% 80% at 50% 0%, rgba(210, 182, 116, 0.07), transparent 60%),
+		linear-gradient(180deg, #211d17, var(--qx-night));
+	box-shadow:
+		inset 0 0 0 4px var(--qx-night),
+		inset 0 0 0 5px color-mix(in srgb, var(--qx-gold) 22%, transparent),
+		0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+.qx-frame::before,
+.qx-frame::after {
+	content: '';
+	position: absolute;
+	width: 18px;
+	height: 18px;
+	border: 2px solid var(--qx-gold);
+	pointer-events: none;
+	opacity: 0.85;
+}
+
+.qx-frame::before {
+	top: -1px;
+	left: -1px;
+	border-right: none;
+	border-bottom: none;
+	border-top-left-radius: 8px;
+}
+
+.qx-frame::after {
+	bottom: -1px;
+	right: -1px;
+	border-left: none;
+	border-top: none;
+	border-bottom-right-radius: 8px;
+}
+
+/* Parchemin clair, encre sombre : ordres de mission, notes. */
+.qx-parchment {
+	position: relative;
+	color: var(--qx-ink);
+	background:
+		url('/cartes/usure/carton.webp') center / 260px repeat,
+		radial-gradient(130% 90% at 50% 40%, #f1e7cf 0%, var(--qx-parchment) 55%, var(--qx-parchment-dark) 100%);
+	background-blend-mode: multiply, normal;
+	border-radius: 4px;
+	box-shadow:
+		inset 0 0 40px rgba(120, 90, 40, 0.35),
+		inset 0 0 6px rgba(80, 55, 20, 0.4),
+		0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+.qx-parchment::selection,
+.qx-parchment ::selection {
+	background: rgba(142, 42, 42, 0.25);
+}
+
+/* Sceau de cire, avec l'emblème au centre (Icon en masque). */
+.qx-seal {
+	display: grid;
+	place-items: center;
+	width: 3.6rem;
+	height: 3.6rem;
+	border-radius: 50%;
+	background:
+		radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.28), transparent 40%),
+		radial-gradient(circle, #a83a3a 0%, var(--qx-wax) 62%, #5e1717 100%);
+	box-shadow:
+		0 0 0 3px rgba(94, 23, 23, 0.55),
+		0 4px 10px rgba(0, 0, 0, 0.45),
+		inset 0 -3px 6px rgba(0, 0, 0, 0.35);
+	transform: rotate(-8deg);
+}
+
+/* ─── Badges ──────────────────────────────────────────────────────────── */
+
+.qx-ribbon {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.25rem 0.75rem;
+	border-radius: 3px;
+	background: linear-gradient(180deg, #2a241b, #17130e);
+	border: 1px solid color-mix(in srgb, var(--qx-gold) 55%, transparent);
+	color: var(--qx-gold-hi);
+	font-size: 0.68rem;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.qx-ribbon--hot {
+	background: linear-gradient(180deg, #f0cddb, var(--accent));
+	border-color: #fbe4ed;
+	color: #2a1820;
+	animation: qx-glow 2.2s ease-in-out infinite;
+}
+
+/* Pièce d'or : points, gains. */
+.qx-coin {
+	display: inline-grid;
+	place-items: center;
+	min-width: 2.4rem;
+	height: 1.6rem;
+	padding: 0 0.5rem;
+	border-radius: 999px;
+	background: radial-gradient(circle at 35% 30%, #fff1c4, var(--qx-gold) 55%, var(--qx-gold-lo));
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.3);
+	color: var(--qx-ink);
+	font-size: 0.78rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ─── Animations ──────────────────────────────────────────────────────── */
+
+@keyframes qx-glow {
+	0%,
+	100% {
+		box-shadow: 0 0 0 rgba(229, 184, 204, 0);
+	}
+	50% {
+		box-shadow: 0 0 18px rgba(229, 184, 204, 0.75);
+	}
+}
+
+@keyframes qx-float {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-6px);
+	}
+}
+
+@keyframes qx-march {
+	to {
+		stroke-dashoffset: -40;
+	}
+}
+
+@keyframes qx-shake {
+	0%,
+	100% {
+		transform: translateX(0);
+	}
+	20%,
+	60% {
+		transform: translateX(-6px);
+	}
+	40%,
+	80% {
+		transform: translateX(6px);
+	}
+}
+
+@keyframes qx-rise {
+	from {
+		opacity: 0;
+		transform: translateY(14px) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.qx-btn,
+	.qx-btn::after,
+	.qx-ribbon--hot {
+		transition: none;
+		animation: none;
+	}
+}

@@ -172,6 +172,21 @@ export async function renderCardImage(url: string): Promise<{ large: string; sma
 	return { large: `/uploads/${RENDER_FOLDER}/${key}-l.webp`, small: `/uploads/${RENDER_FOLDER}/${key}-s.webp` };
 }
 
+/** Copie WebP d'une illustration de quête, assez grande pour une page de lecture sur ordinateur. */
+export async function renderStoryImage(url: string): Promise<string> {
+	const file = await resolveImage(url);
+	if (!file) throw new UploadError('Image introuvable : choisis-la à nouveau dans la bibliothèque.');
+	const key = await keyOf(url, file);
+	const dir = path.join(uploadDir(), RENDER_FOLDER);
+	await mkdir(dir, { recursive: true });
+	try {
+		await render(file, path.join(dir, `${key}-q.webp`), 1600, 1600, 82);
+	} catch {
+		throw new UploadError('Cette image est illisible.');
+	}
+	return `/uploads/${RENDER_FOLDER}/${key}-q.webp`;
+}
+
 /** Miniature d'une image de la bibliothèque (créée à la première demande). */
 export async function thumbnail(url: string): Promise<string | null> {
 	const file = await resolveImage(url);

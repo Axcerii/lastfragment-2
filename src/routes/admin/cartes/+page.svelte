@@ -67,6 +67,8 @@
             <button type="button" class="btn btn-players" onclick={() => (bulkOpen = true)}>Créer en lot</button>
             <a class="btn" href="/admin/cartes/series">Séries</a>
             <a class="btn" href="/admin/cartes/boutique">Boutique</a>
+            <a class="btn" href="/admin/cartes/quetes">Quêtes</a>
+            <a class="btn" href="/admin/cartes/expeditions">Expéditions</a>
             <a class="btn" href="/admin/cartes/joueurs">Joueurs</a>
             <a class="btn" href="/admin/cartes/reglages">Réglages et boosters</a>
             <a class="btn" href="/cartes">Côté joueur</a>

@@ -1,5 +1,5 @@
 <script lang="ts">
-    // Jeu de cartes : navigation entre boosters, collection, boutique, échanges et joueurs. Sur ordinateur,
+    // Jeu de cartes : navigation entre boosters, collection, quêtes, boutique, échanges et joueurs. Sur ordinateur,
     // un sélecteur collant en haut dont la pastille glisse d'un onglet à l'autre ; sur téléphone,
     // une barre fixe en bas de l'écran, à portée du pouce, avec un trait lumineux qui suit.
     import { page } from "$app/state";
@@ -8,9 +8,10 @@
 
     let { data, children } = $props();
 
-    const LINKS = [
+    const ALL_LINKS = [
         { href: "/cartes", label: "Boosters", icon: "◇" },
         { href: "/cartes/collection", label: "Collection", icon: "▦" },
+        { href: "/cartes/quetes", label: "Quêtes", icon: "❖" },
         { href: "/cartes/boutique", label: "Boutique", icon: "✦" },
         { href: "/cartes/echanges", label: "Échanges", icon: "⇄" },
         { href: "/cartes/joueurs", label: "Joueurs", icon: "♜" },
@@ -19,6 +20,8 @@
     const isActive = (href: string) =>
         href === "/cartes" ? page.url.pathname === "/cartes" : page.url.pathname.startsWith(href);
 
+    // Quêtes cachées par le MJ : l'onglet disparaît.
+    let LINKS = $derived(ALL_LINKS.filter((l) => l.href !== "/cartes/quetes" || data.questsVisible));
     let activeIndex = $derived(LINKS.findIndex((l) => isActive(l.href)));
     // Change à chaque onglet (pas à chaque filtre) : le contenu n'entre en glissant que là.
     let section = $derived(activeIndex < 0 ? page.url.pathname : LINKS[activeIndex].href);
@@ -72,13 +75,20 @@
                     {#if link.href === "/cartes/echanges" && data.pendingTrades > 0}
                         <span class="badge" aria-label="{data.pendingTrades} en attente">{data.pendingTrades}</span>
                     {/if}
+                    {#if link.href === "/cartes/quetes" && data.questsWaiting > 0}
+                        <span class="badge quest" aria-label="{data.questsWaiting} aventure{data.questsWaiting > 1 ? 's' : ''} t’attend{data.questsWaiting > 1 ? 'ent' : ''}">{data.questsWaiting}</span>
+                    {/if}
                 </a>
             {/each}
         </div>
         {#if data.user.isAdmin}
-            <a href="/admin/cartes" class="mj">Espace MJ</a>
+            <a href="/admin/cartes" class="mj" aria-label="Espace MJ"><span class="mj-long">Espace MJ</span><span class="mj-short" aria-hidden="true">MJ</span></a>
         {/if}
     </nav>
+    {#if data.user.isAdmin}
+        <!-- Téléphone : la barre du bas est pleine, l'accès MJ flotte en haut à gauche (le menu du site est à droite). -->
+        <a href="/admin/cartes" class="mj-float" aria-label="Espace MJ">MJ</a>
+    {/if}
 {/if}
 
 <div class="cards-page">
@@ -188,6 +198,16 @@
         border-color: var(--accent);
     }
 
+    .mj-short,
+    .mj-float {
+        display: none;
+    }
+
+    .badge.quest {
+        background: var(--accent);
+        color: var(--background);
+    }
+
     .badge {
         min-width: 1.2rem;
         height: 1.2rem;
@@ -213,7 +233,7 @@
         }
     }
 
-    /* Tablettes et petits écrans : les cinq onglets se resserrent pour tenir sur une ligne. */
+    /* Tablettes et petits écrans : les six onglets se resserrent pour tenir sur une ligne. */
     @media (min-width: 701px) and (max-width: 1100px) {
         .cards-nav {
             gap: 0.6rem;
@@ -232,9 +252,17 @@
             font-size: 0.85rem;
         }
 
-        /* L'Espace MJ reste dans le menu du site. */
+        /* Place comptée : l'Espace MJ se réduit à « MJ ». */
         .mj {
+            padding: 0.45rem 0.7rem;
+        }
+
+        .mj-long {
             display: none;
+        }
+
+        .mj-short {
+            display: inline;
         }
     }
 
@@ -302,6 +330,26 @@
 
         .mj {
             display: none;
+        }
+
+        .mj-float {
+            position: fixed;
+            top: calc(env(safe-area-inset-top, 0px) + 32px);
+            left: calc(env(safe-area-inset-left, 0px) + 18px);
+            z-index: 9001;
+            display: grid;
+            place-items: center;
+            min-width: 2.6rem;
+            height: 2.1rem;
+            padding: 0 0.6rem;
+            border: 1px solid var(--accent);
+            border-radius: 999px;
+            background: rgba(27, 27, 27, 0.92);
+            color: var(--accent);
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            box-shadow: 0 0.3rem 1rem rgba(0, 0, 0, 0.4);
         }
 
         /* En haut, le bouton du menu du site flotte par-dessus la page. */

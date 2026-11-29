@@ -40,6 +40,28 @@
         </form>
     </section>
 
+    <section class="panel cards" class:live={data.questsPublic && data.cardsPublic}>
+        <div class="links">
+            <a href="/admin/cartes/quetes"><strong>Quêtes et expéditions</strong></a>
+            <span class="muted">
+                Aventures écrites par le MJ et expéditions de cartes.
+                <a class="inline" href="/admin/cartes/quetes">Écrire les aventures</a> · <a class="inline" href="/admin/cartes/expeditions">Régler les expéditions</a>
+            </span>
+        </div>
+        <form method="POST" action="?/quests" use:enhance={() => ({ update }) => update({ reset: false })}>
+            <input type="hidden" name="public" value={data.questsPublic ? "false" : "true"} />
+            <span class="state">
+                {#if !data.questsPublic}Cachées : toi seul les vois
+                {:else if !data.cardsPublic}Publiques, mais le jeu de cartes est caché
+                {:else}Publiques : visibles de tous les joueurs{/if}
+            </span>
+            <button class={data.questsPublic ? "btn btn-danger" : "btn btn-accent"}>
+                {data.questsPublic ? "Cacher les quêtes" : "Rendre public"}
+            </button>
+            {#if form?.questsMessage}<span class="message-success" role="status">{form.questsMessage}</span>{/if}
+        </form>
+    </section>
+
     <section>
         <h2>Joueurs</h2>
         {#if data.players.length === 0}
@@ -276,6 +298,18 @@
 
     .cards .state {
         font-size: 0.85rem;
+    }
+
+    .cards .links {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .cards a.inline {
+        display: inline;
+        color: var(--primary);
+        text-decoration: underline;
     }
 
     .drafts strong {

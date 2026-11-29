@@ -5,6 +5,7 @@
     import { untrack } from "svelte";
     import { enhance } from "$app/forms";
     import DateTimeInput from "./DateTimeInput.svelte";
+    import RewardEditor from "./RewardEditor.svelte";
     import {
         emptyCriteria,
         emptyPrice,
@@ -18,10 +19,8 @@
         type ShopPrice,
         type ShopReward,
     } from "$lib/cards/shop";
-    import { padNumber, RARITIES, WEAR_TIERS } from "$lib/cards/types";
-
-    type TemplateOption = { id: number; name: string; number: number | null; rarity: number; status: string; setId: number | null };
-    type SetOption = { id: number; name: string; code: string; special: boolean };
+    import { groupTemplates, templateText, type SetOption, type TemplateOption } from "$lib/cards/pickers";
+    import { RARITIES, WEAR_TIERS } from "$lib/cards/types";
     type Offer = {
         id: number;
         name: string;
@@ -62,7 +61,6 @@
     let reward = $state<ShopReward>(untrack(() => clone(offer?.reward ?? emptyReward())));
     // Ligne de prix : carte précise ou critères (l'interrupteur vide l'autre mode).
     let precise = $state<boolean[]>(untrack(() => price.cards.map((l) => l.templateId !== null)));
-    let randomCard = $state<boolean[]>(untrack(() => reward.cards.map((c) => c.templateId === null)));
 
     let error = $state("");
     let saving = $state(false);
@@ -74,17 +72,7 @@
     });
 
     // Cartes groupées par série dans les listes de choix.
-    let groups = $derived.by(() => {
-        const bySet = new Map<number | null, TemplateOption[]>();
-        for (const t of templates) bySet.set(t.setId, [...(bySet.get(t.setId) ?? []), t]);
-        return [...bySet.entries()].map(([setId, list]) => ({
-            label: setId === null ? "Hors série" : (setName.get(setId)?.name ?? "Série supprimée"),
-            list,
-        }));
-    });
-
-    const templateText = (t: TemplateOption) =>
-        `${t.number ? `${padNumber(t.number)} · ` : ""}${t.name} (${RARITIES[t.rarity - 1]})${t.status === "brouillon" ? " — brouillon" : t.status === "retiree" ? " — retirée" : ""}`;
+    let groups = $derived(groupTemplates(templates, sets));
 
     const num = (v: unknown) => (v === "" || v === null || v === undefined ? null : Number(v));
 
@@ -109,32 +97,6 @@
         } else {
             line.templateId = null;
         }
-    }
-
-    function addRewardCard() {
-        reward.cards.push({ count: 1, templateId: null, setId: null, rarity: null, wear: null });
-        randomCard.push(true);
-    }
-
-    function removeRewardCard(i: number) {
-        reward.cards.splice(i, 1);
-        randomCard.splice(i, 1);
-    }
-
-    function setRandom(i: number, value: boolean) {
-        randomCard[i] = value;
-        const card = reward.cards[i];
-        if (value) card.templateId = null;
-        else {
-            card.setId = null;
-            card.rarity = null;
-            card.templateId = templates.find((t) => t.status !== "brouillon")?.id ?? templates[0]?.id ?? null;
-        }
-    }
-
-    function addHeld() {
-        const first = sets.find((s) => !reward.held.some((h) => h.setId === s.id));
-        if (first) reward.held.push({ setId: first.id, count: 1 });
     }
 
     let free = $derived(price.points === 0 && price.cards.length === 0);
@@ -262,83 +224,7 @@
             {/if}
         </fieldset>
 
-        <fieldset>
-            <legend>Le joueur reçoit</legend>
-            <div class="row">
-                <label class="inline">
-                    Fragments
-                    <input type="number" min="0" max={SHOP_LIMITS.points} bind:value={reward.points} />
-                </label>
-                <label class="inline">
-                    Boosters de réserve
-                    <input type="number" min="0" max={SHOP_LIMITS.boosters} bind:value={reward.boosters} />
-                </label>
-            </div>
-
-            {#each reward.held as held, i (i)}
-                <div class="line line-row">
-                    <input type="number" min="1" max={SHOP_LIMITS.heldCount} bind:value={held.count} aria-label="Nombre de boosters" />
-                    <span>booster{held.count > 1 ? "s" : ""}</span>
-                    <select bind:value={held.setId} aria-label="Série du booster">
-                        {#each sets as s (s.id)}<option value={s.id}>{s.name}{s.special ? " (spécial)" : ""}</option>{/each}
-                    </select>
-                    <button type="button" class="btn btn-small btn-danger" onclick={() => reward.held.splice(i, 1)} aria-label="Retirer">✕</button>
-                </div>
-            {/each}
-            {#if reward.held.length < SHOP_LIMITS.held && sets.length}
-                <button type="button" class="btn btn-small" onclick={addHeld}>+ Des boosters d’une série</button>
-            {/if}
-
-            {#each reward.cards as card, i (i)}
-                <div class="line">
-                    <div class="line-head">
-                        <label class="inline">
-                            <input type="number" min="1" max={SHOP_LIMITS.rewardCount} bind:value={card.count} aria-label="Nombre de cartes" />
-                            carte{card.count > 1 ? "s" : ""}
-                        </label>
-                        <div class="toggle" role="group" aria-label="Sorte de carte">
-                            <button type="button" aria-pressed={randomCard[i]} class:on={randomCard[i]} onclick={() => setRandom(i, true)}>Au hasard</button>
-                            <button type="button" aria-pressed={!randomCard[i]} class:on={!randomCard[i]} onclick={() => setRandom(i, false)}>Carte précise</button>
-                        </div>
-                        <button type="button" class="btn btn-small btn-danger" onclick={() => removeRewardCard(i)} aria-label="Retirer la ligne">✕</button>
-                    </div>
-                    {#if randomCard[i]}
-                        <div class="criteria">
-                            <select value={card.rarity ?? ""} onchange={(e) => (card.rarity = num(e.currentTarget.value))} aria-label="Rareté">
-                                <option value="">Rareté selon les taux des boosters</option>
-                                {#each RARITIES as r, ri (r)}<option value={ri + 1}>{r}</option>{/each}
-                            </select>
-                            <select value={card.setId ?? ""} onchange={(e) => (card.setId = num(e.currentTarget.value))} aria-label="Série">
-                                <option value="">Toute série</option>
-                                {#each sets as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
-                            </select>
-                        </div>
-                    {:else}
-                        <select bind:value={card.templateId} aria-label="Carte">
-                            {#each groups as g (g.label)}
-                                <optgroup label={g.label}>
-                                    {#each g.list as t (t.id)}<option value={t.id}>{templateText(t)}</option>{/each}
-                                </optgroup>
-                            {/each}
-                        </select>
-                    {/if}
-                    <select
-                        value={card.wear ?? ""}
-                        onchange={(e) => {
-                            const v = e.currentTarget.value;
-                            card.wear = (WEAR_KEYS as string[]).includes(v) ? (v as typeof card.wear) : null;
-                        }}
-                        aria-label="État de l’exemplaire"
-                    >
-                        <option value="">État tiré comme dans un booster</option>
-                        {#each WEAR_TIERS as w (w.key)}<option value={w.key}>Toujours {w.label}</option>{/each}
-                    </select>
-                </div>
-            {/each}
-            {#if reward.cards.length < SHOP_LIMITS.rewardLines}
-                <button type="button" class="btn btn-small" onclick={addRewardCard}>+ Des cartes</button>
-            {/if}
-        </fieldset>
+        <RewardEditor bind:reward {templates} {sets} />
     </div>
 
     <p class="summary">
@@ -422,7 +308,6 @@
     }
 
     .line-head,
-    .line-row,
     .criteria,
     .row {
         display: flex;
@@ -431,14 +316,8 @@
         gap: 0.4rem;
     }
 
-    .line-head .btn-danger,
-    .line-row .btn-danger {
+    .line-head .btn-danger {
         margin-left: auto;
-    }
-
-    .line-row select {
-        flex: 1;
-        min-width: 8rem;
     }
 
     .criteria select {
@@ -457,8 +336,7 @@
         width: 5rem;
     }
 
-    .line-head input[type="number"],
-    .line-row input[type="number"] {
+    .line-head input[type="number"] {
         width: 3.6rem;
     }
 
