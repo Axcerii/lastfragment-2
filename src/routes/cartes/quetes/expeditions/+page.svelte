@@ -11,7 +11,7 @@
     import Icon from "$lib/components/ui/Icon.svelte";
     import GameScreen from "$lib/components/quests/GameScreen.svelte";
     import Story from "$lib/components/quests/Story.svelte";
-    import { matchesCriteria, type CopyFacts } from "$lib/cards/criteria";
+    import { AUTO_COMPOSE, matchesCriteria, type CopyFacts } from "$lib/cards/criteria";
     import { fragmentsLabel, type ShopReward } from "$lib/cards/shop";
     import { formatSerial, formatWear, type OwnedCard } from "$lib/cards/types";
     import { emblemFor, objectiveLook } from "$lib/expeditions/look";
@@ -56,7 +56,7 @@
     function prepare(id: number) {
         offerId = id;
         const o = data.offers.find((x) => x.id === id);
-        team = o ? suggestTeam(o.mission, copies) : [];
+        team = AUTO_COMPOSE && o ? suggestTeam(o.mission, copies) : [];
         filter = "utiles";
         error = "";
     }
@@ -332,7 +332,9 @@
                         </li>
                     {/if}
                 </ul>
-                <button type="button" class="qx-btn qx-btn--ghost qx-btn--sm" onclick={() => (team = suggestTeam(m, copies))}>✦ Composer pour moi</button>
+                {#if AUTO_COMPOSE}
+                    <button type="button" class="qx-btn qx-btn--ghost qx-btn--sm" onclick={() => (team = suggestTeam(m, copies))}>✦ Composer pour moi</button>
+                {/if}
             </aside>
 
             <div class="pool">

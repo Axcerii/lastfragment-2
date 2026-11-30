@@ -13,7 +13,7 @@
     import GameScreen from "$lib/components/quests/GameScreen.svelte";
     import StepBlocks from "$lib/components/quests/StepBlocks.svelte";
     import Story from "$lib/components/quests/Story.svelte";
-    import { matchesCriteria, suggestCards, type CopyFacts } from "$lib/cards/criteria";
+    import { AUTO_COMPOSE, matchesCriteria, suggestCards, type CopyFacts } from "$lib/cards/criteria";
     import { fragmentsLabel, isEmptyReward, rewardItems, type ShopNames, type ShopReward } from "$lib/cards/shop";
     import type { OwnedCard } from "$lib/cards/types";
     import { objectiveLook } from "$lib/expeditions/look";
@@ -80,7 +80,7 @@
     let gateReady = $derived(gateLines.length > 0 && gateLines.every((l, i) => picks[i]?.length === l.count));
 
     function openPicker() {
-        picks = suggestCards(gateLines, copies, excluded);
+        picks = AUTO_COMPOSE ? suggestCards(gateLines, copies, excluded) : gateLines.map(() => []);
         pickOpen = true;
     }
 
@@ -100,7 +100,7 @@
         const target = j.locks.find((l) => l.chapterId === chapterId);
         if (!target) return;
         const need = target.lines.map((l) => ({ ...l, count: Math.max(0, l.target - l.done) }));
-        lockPicks = suggestCards(need, copies, new Set(target.mineShown));
+        lockPicks = AUTO_COMPOSE ? suggestCards(need, copies, new Set(target.mineShown)) : need.map(() => []);
     }
 
     // ─── Énigme ───

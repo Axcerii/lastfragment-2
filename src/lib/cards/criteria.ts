@@ -201,6 +201,14 @@ function strictness(c: CardCriteria): number {
 }
 
 /**
+ * Composition automatique des équipes d'expédition et des cartes montrées aux quêtes (étapes et
+ * verrous) : bouton « Composer pour moi » et cartes pré-cochées à l'ouverture. Coupée le
+ * 30/11/2026 pour que les joueurs forment eux-mêmes leur composition ; le code reste, il suffit
+ * de repasser à `true`. La boutique n'est pas concernée.
+ */
+export const AUTO_COMPOSE = false;
+
+/**
  * Cartes proposées d'office pour chaque ligne (le joueur peut changer). On propose d'abord les
  * doubles en gardant le meilleur exemplaire de chaque carte, puis les plus usées ; une carte en
  * vitrine passe en dernier. Une ligne qui ne peut pas être remplie reçoit ce qu'il y a.
