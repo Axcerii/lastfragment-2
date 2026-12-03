@@ -48,8 +48,8 @@ function firstStep(chapterId: number) {
 	};
 }
 
-/** Cartes et séries à choisir dans les éditeurs de critères et de récompenses. */
-async function pickLists() {
+/** Cartes et séries à choisir dans les éditeurs de critères et de récompenses (quêtes et expéditions). */
+export async function pickLists() {
 	const [templates, sets, faces] = await Promise.all([
 		prisma.cardTemplate.findMany({
 			orderBy: [{ setId: 'asc' }, { number: 'asc' }, { name: 'asc' }],

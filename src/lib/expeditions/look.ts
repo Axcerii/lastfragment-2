@@ -1,22 +1,33 @@
 // Habillage des quêtes et des expéditions : emblème d'un lieu, icône et texte de chaque demande de
 // cartes. Seulement de l'affichage, aucune règle ici (voir rules.ts et cards/criteria.ts).
 
-import { criteriaLineLabel, formatWearBound, type CardCriteria, type CriteriaNames } from '$lib/cards/criteria';
+import { criteriaLineLabel, criteriaParts, formatWearBound, type CardCriteria, type CriteriaNames } from '$lib/cards/criteria';
 import { CARD_TYPES, RARITIES } from '$lib/cards/types';
-import type { Objective } from './rules';
+import { COUNTRIES, type Country, type Objective, type SlotGroup } from './rules';
 
-const COUNTRIES = ['Augeaime', 'Saxifra', 'Mudan', 'Irisia', 'Edenia', 'Amari', 'Celeste'];
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Pays cité par un texte (« Les terres d'Augeaime », « Augeaime (Nord) »), s'il y en a un. */
-function countryIn(text: string): string | null {
+function countryIn(text: string): Country | null {
 	const n = plain(text);
 	return COUNTRIES.find((c) => n.includes(c.toLowerCase())) ?? null;
 }
 
-/** Emblème du pays cité par le nom du lieu, sinon l'emblème inconnu. */
+/** Emblème d'un pays (contrée inconnue sans pays). */
+export const countryEmblem = (country: Country | null) => `/icones/pays/${country ?? 'Inconnu'}.svg`;
+
+/** Emblème du pays cité par un nom de lieu, sinon l'emblème inconnu. */
 export function emblemFor(name: string): string {
-	return `/icones/pays/${countryIn(name) ?? 'Inconnu'}.svg`;
+	return countryEmblem(countryIn(name));
+}
+
+/**
+ * Emblème d'une mission : le pays choisi par le MJ. Les missions de l'ancien format (lieux tirés au
+ * hasard, sans pays) le devinent encore d'après leur nom.
+ */
+export function missionEmblem(m: { country: Country | null; missionId: number | null; name: string }): string {
+	if (m.country || m.missionId !== null) return countryEmblem(m.country);
+	return emblemFor(m.name);
 }
 
 /** Couleur d'une lignée lisible sur fond sombre (Shizari est noir sur le site). */
@@ -84,4 +95,27 @@ export function objectiveLook(o: Objective, names: CriteriaNames = NO_NAMES): Ob
 	if (isMint(c)) return { ...look, text: `${n} carte${s} presque neuve${s} (usure ≤ ${formatWearBound(c.wearMax as number)})` };
 	if (c.fact) return { ...look, text: `${n} carte${s} avec « ${c.fact.label} : ${c.fact.value} » au verso` };
 	return { ...look, text: criteriaLineLabel({ ...c, count: n }, names) };
+}
+
+// ─── Emplacements réservés ───────────────────────────────────────────────
+
+/** Nom court d'un emplacement, pour son étiquette (« Chasseur », « Légendaire · Personnage », « Libre »). */
+export function slotLabel(criteria: CardCriteria | null, names: CriteriaNames = NO_NAMES): string {
+	if (!criteria) return 'Libre';
+	if (criteria.fact && criteriaCount(criteria) === 1) return criteria.fact.value;
+	const parts = criteriaParts(criteria, names);
+	return parts.length ? parts.join(' · ') : 'Libre';
+}
+
+/** Icône d'un groupe d'emplacements réservés (le critère le plus parlant), ou null s'il est libre. */
+export function slotIcon(criteria: CardCriteria | null): { icon: string; ink: string } | null {
+	return criteria ? iconOf(criteria) : null;
+}
+
+/** Phrase d'un groupe : « 3 places réservées : « Métier : Chasseur » au verso », « 2 places libres ». */
+export function slotGroupText(g: SlotGroup, names: CriteriaNames = NO_NAMES): string {
+	const s = g.count > 1 ? 's' : '';
+	if (!g.criteria) return `${g.count} place${s} libre${s}`;
+	const parts = criteriaParts(g.criteria, names, g.count > 1);
+	return `${g.count} place${s} réservée${s} : ${parts.join(' · ') || 'au choix'}`;
 }

@@ -10,12 +10,12 @@
     import Countdown from "$lib/components/cards/Countdown.svelte";
     import Icon from "$lib/components/ui/Icon.svelte";
     import GameScreen from "$lib/components/quests/GameScreen.svelte";
-    import Story from "$lib/components/quests/Story.svelte";
-    import { AUTO_COMPOSE, matchesCriteria, type CopyFacts } from "$lib/cards/criteria";
+    import MissionOrder from "$lib/components/quests/MissionOrder.svelte";
+    import { AUTO_COMPOSE, matchesCriteria, type CopyFacts, type CriteriaNames } from "$lib/cards/criteria";
     import { fragmentsLabel, type ShopReward } from "$lib/cards/shop";
     import { formatSerial, formatWear, type OwnedCard } from "$lib/cards/types";
-    import { emblemFor, objectiveLook } from "$lib/expeditions/look";
-    import { formatMinutes, maxPoints, scoreTeam, suggestTeam, type Mission } from "$lib/expeditions/rules";
+    import { missionEmblem, objectiveLook, slotIcon, slotLabel } from "$lib/expeditions/look";
+    import { assignSlots, formatMinutes, missingCards, scoreTeam, slotList, suggestTeam, teamReady, type Mission } from "$lib/expeditions/rules";
     import { parseDragons } from "$lib/game/labels";
     import type { SubmitFunction } from "@sveltejs/kit";
 
@@ -26,9 +26,12 @@
         data.mine.copies.flatMap((c) => {
             const t = data.mine.templates[c.templateId];
             if (!t || away.has(c.id)) return [];
-            return [{ id: c.id, templateId: c.templateId, setId: t.set?.id ?? null, rarity: t.rarity, wear: c.wear, pinned: c.pinned, serial: c.serial, type: t.type, lineages: parseDragons(t.face.dragons) }];
+            return [{ id: c.id, templateId: c.templateId, setId: t.set?.id ?? null, rarity: t.rarity, wear: c.wear, pinned: c.pinned, serial: c.serial, type: t.type, lineages: parseDragons(t.face.dragons), facts: t.face.facts }];
         }),
     );
+    let names = $derived<CriteriaNames>({ template: (id) => data.names.templates[id], set: (id) => data.names.sets[id] });
+    /** Cartes qui manquent au joueur pour chaque mission proposée (places réservées comprises). */
+    let missing = $derived(new Map(data.offers.map((o) => [o.id, missingCards(o.mission.groups, copies)])));
     let views = $derived(new Map(data.mine.copies.map((c) => [c.id, c])));
     let full = $derived(data.active.length >= data.simultaneous);
     let nextRelief = $derived(data.offers.map((o) => o.expiresAt).sort()[0] ?? null);
@@ -52,6 +55,19 @@
     let teamFacts = $derived(team.map((id) => copies.find((c) => c.id === id)).filter((c): c is CopyFacts => !!c));
     let score = $derived(offer ? scoreTeam(offer.mission, teamFacts) : null);
     let filter = $state<"utiles" | "toutes">("utiles");
+    /** Emplacements de l'équipe (rang du groupe de chacun) et carte posée dans chacun. */
+    let slotGroups = $derived(offer ? slotList(offer.mission.groups) : []);
+    let seated = $derived.by(() => {
+        const out: (number | undefined)[] = slotGroups.map(() => undefined);
+        if (!offer) return out;
+        const where = assignSlots(offer.mission.groups, teamFacts);
+        if (where) where.forEach((s, i) => (out[s] = teamFacts[i].id));
+        else teamFacts.forEach((c, i) => (out[i] = c.id));
+        return out;
+    });
+    let ready = $derived(offer ? teamReady(offer.mission.groups, teamFacts) : false);
+    /** Une carte peut rejoindre l'équipe s'il reste une place qui l'accepte (quitte à déplacer les autres). */
+    const fits = (m: Mission, c: CopyFacts) => team.length < m.slots && assignSlots(m.groups, [...teamFacts, c]) !== null;
 
     function prepare(id: number) {
         offerId = id;
@@ -61,9 +77,13 @@
         error = "";
     }
 
-    /** Ce qu'une carte apporte à la mission : les prérequis qu'elle remplit, l'élément. */
+    /** Ce qu'une carte apporte à la mission : les places réservées qu'elle peut prendre, les prérequis qu'elle remplit, l'élément. */
     function helps(m: Mission, c: CopyFacts) {
-        const icons = m.objectives.filter((o) => matchesCriteria(o.criteria, c)).map((o) => objectiveLook(o));
+        const icons = m.groups.flatMap((g) => {
+            const look = g.criteria && matchesCriteria(g.criteria, c) ? slotIcon(g.criteria) : null;
+            return look ? [{ ...look, text: `Place réservée : ${slotLabel(g.criteria, names)}` }] : [];
+        });
+        icons.push(...m.objectives.filter((o) => matchesCriteria(o.criteria, c)).map((o) => objectiveLook(o, names)));
         if (m.bonus && c.lineages?.includes(m.bonus.lineage)) icons.push({ icon: `/dragons/normal/${m.bonus.lineage}.svg`, ink: "var(--accent)", text: `Élément ${m.bonus.lineage}` });
         return icons;
     }
@@ -77,8 +97,9 @@
 
     function toggle(id: number) {
         if (!offer) return;
+        const c = copies.find((x) => x.id === id);
         if (team.includes(id)) team = team.filter((x) => x !== id);
-        else if (team.length < offer.mission.slots) team = [...team, id];
+        else if (c && fits(offer.mission, c)) team = [...team, id];
     }
 
     // Jauge circulaire du score.
@@ -154,7 +175,7 @@
                     {@const p = e.back ? 1 : progress(e.startedAt, e.endsAt)}
                     <article class="trip qx-frame" class:back={e.back}>
                         <header>
-                            <span class="emblem"><Icon src={e.mission.image ?? emblemFor(e.mission.name)} color="var(--qx-gold)" size="2.2rem" /></span>
+                            <span class="emblem"><Icon src={e.mission.image ?? missionEmblem(e.mission)} color="var(--qx-gold)" size="2.2rem" /></span>
                             <div>
                                 <h3>{e.mission.name}</h3>
                                 <span class="muted small">Équipe à {percent(e.score)}</span>
@@ -166,7 +187,7 @@
                             <span class="done"></span>
                             <span class="pin start" aria-hidden="true"><Icon src="/objets/categories/Sac.svg" color="var(--qx-gold)" size="1.1rem" /></span>
                             <span class="walker" aria-hidden="true"></span>
-                            <span class="pin end" aria-hidden="true"><Icon src={emblemFor(e.mission.name)} color="var(--accent)" size="1.3rem" /></span>
+                            <span class="pin end" aria-hidden="true"><Icon src={missionEmblem(e.mission)} color="var(--accent)" size="1.3rem" /></span>
                         </div>
 
                         <div class="team">
@@ -202,44 +223,13 @@
             {#if full}<p class="busy">{data.simultaneous === 1 ? "Ton équipe est déjà en route" : `Tes ${data.simultaneous} équipes sont déjà en route`} : attends son retour pour repartir.</p>{/if}
             <div class="orders">
                 {#each data.offers as o, oi (o.id)}
-                    {@const m = o.mission}
-                    <article class="order qx-parchment" style="--i: {oi}; --tilt: {[-0.6, 0.5, -0.3][oi % 3]}deg">
-                        {#if m.bonus}
-                            <div class="seal qx-seal" title="Élément {m.bonus.lineage}">
-                                <Icon src="/dragons/normal/{m.bonus.lineage}.svg" color="#f6e2c0" size="2rem" label="Élément {m.bonus.lineage}" />
-                            </div>
-                        {/if}
-                        {#if m.image}<img class="order-art" src={m.image} alt="" loading="lazy" />{/if}
-                        <header>
-                            <span class="ink-emblem"><Icon src={emblemFor(m.name)} color="var(--qx-ink)" size="2.4rem" /></span>
-                            <div>
-                                <p class="order-kicker">Ordre de mission</p>
-                                <h3>{m.name}</h3>
-                            </div>
-                        </header>
-                        {#if m.text}<div class="order-text"><Story text={m.text} /></div>{/if}
-
-                        <p class="req-title">Prérequis</p>
-                        <ul class="reqs">
-                            {#each m.objectives as ob, i (i)}
-                                {@const look = objectiveLook(ob)}
-                                <li><span class="req-icon"><Icon src={look.icon} color="var(--qx-ink)" size="1.1rem" /></span><span>{look.text}</span><span class="qx-coin">+{ob.points}</span></li>
-                            {/each}
-                            {#if m.bonus}
-                                <li class="bonus"><span class="req-icon"><Icon src="/dragons/normal/{m.bonus.lineage}.svg" color="var(--qx-wax)" size="1.1rem" /></span><span>Élément {m.bonus.lineage} : chaque carte de la lignée</span><span class="qx-coin">+{m.bonus.points}</span></li>
-                            {/if}
-                        </ul>
-
-                        <div class="order-foot">
-                            <span title="Durée selon ton équipe">{@render hourglass()} {formatMinutes(m.minMinutes)} – {formatMinutes(m.maxMinutes)}</span>
-                            <span title="Lots au retour"><Icon src="/objets/categories/Coffre.svg" color="var(--qx-ink)" size="1rem" /> {m.drawsMin === m.drawsMax ? m.drawsMin : `${m.drawsMin} à ${m.drawsMax}`} lot{m.drawsMax > 1 ? "s" : ""}</span>
-                            <span>{maxPoints(m)} pts max</span>
-                        </div>
+                    {@const lack = missing.get(o.id) ?? null}
+                    <MissionOrder mission={o.mission} lots={o.lots} {names} missing={lack} index={oi}>
                         <button type="button" class="qx-btn" disabled={full || sending} onclick={() => prepare(o.id)}>Former l’équipe</button>
                         <p class="expires">Ordre valable encore <Countdown until={o.expiresAt} ondone={invalidateAll} /></p>
-                    </article>
+                    </MissionOrder>
                 {:else}
-                    <p class="muted">Aucune mission pour l’instant.</p>
+                    <p class="muted">Aucune mission pour l’instant : reviens bientôt, de nouveaux ordres arrivent.</p>
                 {/each}
             </div>
         </section>
@@ -284,15 +274,23 @@
         {@const m = offer.mission}
         <div class="prep">
             <div class="slots" aria-label="Équipe ({team.length} sur {m.slots})">
-                {#each Array.from({ length: m.slots }) as _, i (i)}
-                    {@const id = team[i]}
+                {#each slotGroups as gi, i (i)}
+                    {@const id = seated[i]}
                     {@const copy = id !== undefined ? views.get(id) : undefined}
                     {@const t = copy ? data.mine.templates[copy.templateId] : undefined}
+                    {@const rule = m.groups[gi]?.criteria ?? null}
+                    {@const look = slotIcon(rule)}
                     {#if id !== undefined && copy && t}
-                        <button type="button" class="slot filled" onclick={() => toggle(id)} title="Retirer {t.name}">
+                        <button type="button" class="slot filled" class:reserved={!!rule} onclick={() => toggle(id)} title="Retirer {t.name}">
                             <CollectibleCard card={t} {copy} lite label={t.name} />
                             <span class="remove" aria-hidden="true">✕</span>
+                            {#if look}<span class="slot-tag" title={slotLabel(rule, names)}><Icon src={look.icon} color="#f6e2c0" size="0.8rem" /></span>{/if}
                         </button>
+                    {:else if look}
+                        <span class="slot empty reserved" title="Place réservée : {slotLabel(rule, names)}">
+                            <Icon src={look.icon} color="var(--qx-gold)" size="1.4rem" />
+                            <small>{slotLabel(rule, names)}</small>
+                        </span>
                     {:else}
                         <span class="slot empty" aria-hidden="true"><span>+</span></span>
                     {/if}
@@ -351,8 +349,17 @@
                         {@const t = data.mine.templates[c.templateId]}
                         {@const on = team.includes(c.id)}
                         {@const gives = helps(m, c)}
+                        {@const blocked = !on && !fits(m, c)}
                         {#if copy && t}
-                            <button type="button" class="pick" class:on aria-pressed={on} disabled={!on && team.length >= m.slots} onclick={() => toggle(c.id)}>
+                            <button
+                                type="button"
+                                class="pick"
+                                class:on
+                                aria-pressed={on}
+                                disabled={blocked}
+                                title={blocked ? (team.length >= m.slots ? "L’équipe est complète" : "Plus de place pour elle : les places restantes sont réservées") : undefined}
+                                onclick={() => toggle(c.id)}
+                            >
                                 <CollectibleCard card={t} {copy} lite label={t.name} />
                                 {#if gives.length}
                                     <span class="gives" title={gives.map((g) => g.text).join(" · ")}>
@@ -376,8 +383,8 @@
                 <input type="hidden" name="offerId" value={offer.id} />
                 <input type="hidden" name="cards" value={JSON.stringify(team)} />
                 <p class="muted small">{#if error}<span class="message-error" role="alert">{error}</span>{:else}Ces cartes voyageront {formatMinutes(score.minutes)}, puis te seront rendues.{/if}</p>
-                <button class="qx-btn qx-btn--lg" disabled={team.length !== offer.mission.slots || sending}>
-                    {team.length === offer.mission.slots ? `Lancer l’expédition · ${formatMinutes(score.minutes)}` : `Encore ${offer.mission.slots - team.length} carte${offer.mission.slots - team.length > 1 ? "s" : ""}`}
+                <button class="qx-btn qx-btn--lg" disabled={!ready || sending}>
+                    {ready ? `Lancer l’expédition · ${formatMinutes(score.minutes)}` : `Encore ${offer.mission.slots - team.length} carte${offer.mission.slots - team.length > 1 ? "s" : ""}`}
                 </button>
             </form>
         {/if}
@@ -744,159 +751,6 @@
         align-items: start;
     }
 
-    .order {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-        padding: 1.4rem 1.3rem 1.2rem;
-        transform: rotate(var(--tilt));
-        animation: qx-rise 0.5s ease both;
-        animation-delay: calc(var(--i) * 90ms);
-        transition: transform 0.25s ease, box-shadow 0.25s ease;
-    }
-
-    .order:hover {
-        transform: rotate(0) translateY(-4px);
-        box-shadow:
-            inset 0 0 40px rgba(120, 90, 40, 0.35),
-            0 0 30px rgba(210, 182, 116, 0.25),
-            0 18px 36px rgba(0, 0, 0, 0.6);
-    }
-
-    .seal {
-        position: absolute;
-        top: -0.9rem;
-        right: -0.6rem;
-        z-index: 1;
-    }
-
-    .order-art {
-        width: calc(100% + 2.6rem);
-        margin: -1.4rem -1.3rem 0;
-        aspect-ratio: 16 / 7;
-        object-fit: cover;
-        border-radius: 4px 4px 0 0;
-        filter: sepia(0.35);
-    }
-
-    .order header {
-        display: flex;
-        align-items: center;
-        gap: 0.8rem;
-        padding-right: 2.4rem;
-    }
-
-    .ink-emblem {
-        display: grid;
-        place-items: center;
-        width: 3.2rem;
-        height: 3.2rem;
-        flex: none;
-        border-radius: 50%;
-        border: 2px solid rgba(42, 32, 23, 0.55);
-        box-shadow: inset 0 0 0 3px rgba(232, 220, 192, 0.6), inset 0 0 0 4px rgba(42, 32, 23, 0.3);
-    }
-
-    .order-kicker {
-        margin: 0;
-        font-size: 0.62rem;
-        font-weight: 700;
-        letter-spacing: 0.2em;
-        text-transform: uppercase;
-        color: var(--qx-wax);
-    }
-
-    .order h3 {
-        margin: 0;
-        font-size: 1.45rem;
-        line-height: 1.1;
-        color: var(--qx-ink);
-    }
-
-    .order-text :global(.story) {
-        font-size: 1rem;
-        color: var(--qx-ink-soft);
-        font-style: italic;
-    }
-
-    .order-text :global(.story strong) {
-        color: var(--qx-ink);
-    }
-
-    .order-text :global(.story h3) {
-        color: var(--qx-wax);
-    }
-
-    .order-text :global(.story blockquote) {
-        color: var(--qx-ink-soft);
-        border-left-color: var(--qx-wax);
-    }
-
-    .req-title {
-        margin: 0.2rem 0 -0.3rem;
-        font-family: var(--titleFont);
-        font-size: 0.85rem;
-        font-weight: 600;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--qx-ink-soft);
-        border-bottom: 1px solid rgba(42, 32, 23, 0.25);
-        padding-bottom: 0.25rem;
-    }
-
-    .reqs {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.4rem;
-    }
-
-    .reqs li {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        gap: 0.55rem;
-        align-items: center;
-        font-size: 0.92rem;
-        font-weight: 600;
-    }
-
-    .req-icon {
-        display: grid;
-        place-items: center;
-        width: 1.8rem;
-        height: 1.8rem;
-        border-radius: 50%;
-        background: rgba(42, 32, 23, 0.1);
-        border: 1px solid rgba(42, 32, 23, 0.3);
-    }
-
-    .reqs li.bonus {
-        color: var(--qx-wax);
-    }
-
-    .order-foot {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem 1rem;
-        padding-top: 0.55rem;
-        border-top: 1px dashed rgba(42, 32, 23, 0.35);
-        font-size: 0.82rem;
-        color: var(--qx-ink-soft);
-    }
-
-    .order-foot span {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.3rem;
-    }
-
-    .order .qx-btn {
-        align-self: stretch;
-        margin-top: 0.2rem;
-    }
-
     .expires {
         margin: 0;
         text-align: center;
@@ -1019,6 +873,39 @@
         background: rgba(210, 182, 116, 0.04);
         color: color-mix(in srgb, var(--qx-gold) 60%, transparent);
         font-size: 2rem;
+    }
+
+    .slot.empty.reserved {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        padding: 0.4rem;
+        border-style: solid;
+        border-color: color-mix(in srgb, var(--qx-gold) 70%, transparent);
+        background: radial-gradient(circle at 50% 40%, rgba(210, 182, 116, 0.14), rgba(0, 0, 0, 0.2) 75%);
+        text-align: center;
+    }
+
+    .slot.empty.reserved small {
+        font-size: 0.68rem;
+        line-height: 1.15;
+        color: var(--qx-gold-hi);
+        overflow-wrap: anywhere;
+    }
+
+    .slot-tag {
+        position: absolute;
+        left: 0.3rem;
+        bottom: 0.3rem;
+        display: grid;
+        place-items: center;
+        width: 1.4rem;
+        height: 1.4rem;
+        border-radius: 50%;
+        background: var(--qx-wax);
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
     }
 
     .slot.filled {
@@ -1484,16 +1371,11 @@
         .panorama {
             min-height: 0;
         }
-
-        .order {
-            transform: none;
-        }
     }
 
     @media (prefers-reduced-motion: reduce) {
         .routes path,
         .spot,
-        .order,
         .chest-sm,
         .big-chest,
         .halo,

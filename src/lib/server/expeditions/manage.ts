@@ -1,16 +1,19 @@
-// Expéditions, côté MJ : réglages, suivi des expéditions en cours, renouvellement des missions.
+// Expéditions, côté MJ : tableau de bord (missions, réglages généraux, table de lots, expéditions en
+// cours), éditeur d'une mission, renouvellement des missions proposées.
 
-import { DEFAULT_DESTINATIONS, readMission } from '$lib/expeditions/rules';
+import { readMission } from '$lib/expeditions/rules';
 import { prisma } from '../prisma';
 import { CardError } from '../cards/settings';
 import { collectorName } from '../cards/views';
+import { pickLists } from '../quests/manage';
 import { catalog, getConfig } from './config';
+import { getMission, listMissions, offeredCount } from './missions';
 
 export async function adminExpeditions() {
 	const now = new Date();
-	const [config, cat, running, claimed, offers, templates, sets] = await Promise.all([
+	const [config, missions, running, claimed, offers, lists] = await Promise.all([
 		getConfig(),
-		catalog(),
+		listMissions(),
 		prisma.expedition.findMany({
 			where: { claimedAt: null },
 			orderBy: { endsAt: 'asc' },
@@ -19,18 +22,11 @@ export async function adminExpeditions() {
 		}),
 		prisma.expedition.count({ where: { claimedAt: { not: null } } }),
 		prisma.expeditionOffer.count(),
-		prisma.cardTemplate.findMany({
-			orderBy: [{ setId: 'asc' }, { number: 'asc' }, { name: 'asc' }],
-			select: { id: true, name: true, number: true, rarity: true, status: true, setId: true }
-		}),
-		prisma.cardSet.findMany({ orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { id: true, name: true, code: true, special: true } })
+		pickLists()
 	]);
-	// Sans lieu écrit par le MJ, les lieux par défaut servent : on les montre pour qu'il les modifie.
-	const defaultPlaces = config.destinations.length === 0;
 	return {
-		config: defaultPlaces ? { ...config, destinations: DEFAULT_DESTINATIONS.map((d) => ({ ...d })) } : config,
-		defaultPlaces,
-		catalog: cat,
+		config,
+		missions,
 		running: running.map((e) => ({
 			id: e.id,
 			player: collectorName(e.player),
@@ -42,8 +38,33 @@ export async function adminExpeditions() {
 		})),
 		claimed,
 		offers,
-		templates,
-		sets
+		templates: lists.templates,
+		sets: lists.sets
+	};
+}
+
+/** Tout ce que l'éditeur d'une mission affiche : la mission, les listes à choisir, la table générale. */
+export async function adminMission(id: number) {
+	const [mission, config, cat, lists, offered, published, running] = await Promise.all([
+		getMission(id),
+		getConfig(),
+		catalog(),
+		pickLists(),
+		offeredCount(id),
+		prisma.expeditionMission.findMany({ where: { status: 'publiee' }, select: { id: true, weight: true } }),
+		prisma.expedition.findMany({ where: { claimedAt: null }, select: { mission: true } })
+	]);
+	return {
+		mission,
+		generalLots: config.lots.map((l) => ({ name: l.name, weight: l.weight })),
+		catalog: cat,
+		templates: lists.templates,
+		sets: lists.sets,
+		facts: lists.facts,
+		offered,
+		/** Fréquences des autres missions publiées, pour dire au MJ ses chances d'être tirée. */
+		otherWeights: published.filter((m) => m.id !== id).map((m) => m.weight),
+		running: running.filter((e) => readMission(e.mission)?.missionId === id).length
 	};
 }
 
