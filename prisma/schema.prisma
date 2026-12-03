@@ -1045,16 +1045,37 @@ model QuestShown {
 }
 
 // ─── Expéditions du jeu de cartes ────────────────────────────────────────
-// Missions tirées au hasard pour chaque joueur ; il y envoie une équipe de cartes, bloquées
-// jusqu'au retour. Règles et JSON : lib/expeditions/rules.ts.
+// Le MJ écrit des missions ; chaque joueur en reçoit quelques-unes, tirées parmi celles qui sont
+// publiées, et y envoie une équipe de cartes, bloquées jusqu'au retour. Règles et JSON :
+// lib/expeditions/rules.ts.
 
-// Réglages des expéditions (ligne unique, id 1) : durées, lots, lieux… (ExpeditionConfig).
+// Réglages généraux des expéditions (ligne unique, id 1) : ouverture, missions proposées,
+// expéditions simultanées, table de lots générale (ExpeditionConfig).
 model ExpeditionSettings {
   id        Int      @id
   config    Json
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("expedition_settings")
+}
+
+// Mission écrite par le MJ. Une mission tirée pour un joueur garde une copie figée de ses réglages
+// (expedition_offers.mission) : modifier ou supprimer la mission ne change pas les expéditions parties.
+model ExpeditionMission {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(120)
+  // "brouillon" (MJ seul) ou "publiee" (tirée pour les joueurs)
+  status    String   @default("brouillon") @db.VarChar(12)
+  // Fréquence de tirage parmi les missions publiées (une mission de poids 6 sort deux fois plus souvent qu'une de poids 3)
+  weight    Int      @default(3)
+  sortOrder Int      @default(0) @map("sort_order")
+  // Pays, texte, image, emplacements de l'équipe, prérequis, durées, lots (MissionPlan)
+  data      Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("expedition_missions")
 }
 
 // Mission proposée à un joueur, remplacée à `expiresAt` si elle n'a pas été choisie.

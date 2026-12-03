@@ -23,6 +23,15 @@ const ACCOUNTS = {
 
 async function clean() {
 	await prisma.expedition.deleteMany({ where: { player: { login: { startsWith: 'dev_' } } } });
+	// Missions d'expédition de démonstration, et les missions proposées qui en viennent (chez tous les joueurs).
+	const missions = await prisma.expeditionMission.findMany({ where: { name: { startsWith: TAG } }, select: { id: true } });
+	if (missions.length) {
+		const ids = new Set(missions.map((m) => m.id));
+		const offers = await prisma.expeditionOffer.findMany({ select: { id: true, mission: true } });
+		const stale = offers.filter((o) => ids.has(o.mission?.missionId)).map((o) => o.id);
+		if (stale.length) await prisma.expeditionOffer.deleteMany({ where: { id: { in: stale } } });
+		await prisma.expeditionMission.deleteMany({ where: { id: { in: [...ids] } } });
+	}
 	// Quête et carte de démonstration : la suppression de la quête emporte chapitres, étapes et avancées.
 	await prisma.quest.deleteMany({ where: { title: { startsWith: TAG } } });
 	await prisma.card.deleteMany({ where: { template: { name: { startsWith: TAG } } } });
@@ -232,22 +241,93 @@ async function seedQuest(mjId, playerId) {
 	});
 	await prisma.questChapter.update({ where: { id: ch1.id }, data: { startStepId: s1.id } });
 
-	// Expéditions : quatre cartes de plus pour que le joueur puisse composer une équipe de cinq.
+	// Expéditions : six cartes de plus pour que le joueur puisse composer une équipe de cinq, dont deux
+	// chasseurs (« Métier : Chasseur » au verso) pour les places réservées.
+	const hunter = [{ label: 'Métier', value: 'Chasseur' }];
 	const extra = [
-		['monstre', 2, `${TAG} Chapardeur de démo`, 'Yinva', 0.52],
-		['arme', 3, `${TAG} Lame de démo`, 'Pura', 0.08],
-		['objet', 1, `${TAG} Fiole de démo`, 'Aqua', 0.3],
-		['lieu', 2, `${TAG} Col de démo`, 'Goliath', 0.71]
+		['monstre', 2, `${TAG} Chapardeur de démo`, 'Yinva', 0.52, []],
+		['arme', 3, `${TAG} Lame de démo`, 'Pura', 0.08, []],
+		['objet', 1, `${TAG} Fiole de démo`, 'Aqua', 0.3, []],
+		['lieu', 2, `${TAG} Col de démo`, 'Goliath', 0.71, []],
+		['personnage', 2, `${TAG} Traqueuse de démo`, 'Drii', 0.4, hunter],
+		['personnage', 1, `${TAG} Piégeur de démo`, 'Lada', 0.66, hunter]
 	];
-	for (const [type, rarity, name, dragons, wear] of extra) {
+	for (const [type, rarity, name, dragons, wear, facts] of extra) {
 		const t = await prisma.cardTemplate.create({
-			data: { type, rarity, name, status: 'retiree', inAll: false, printed: 1, face: { subtitle: 'Carte de démonstration', dragons } }
+			data: { type, rarity, name, status: 'retiree', inAll: false, printed: 1, face: { subtitle: 'Carte de démonstration', dragons, facts } }
 		});
 		await prisma.card.create({ data: { templateId: t.id, ownerId: playerId, serial: 1, wear, origin: 'mj' } });
 	}
+	await seedMissions();
 
 	const e1 = await step(ch2.id, 1, 'Épilogue', [{ kind: 'texte', text: 'Le roi t’attendait. *Tu en as mis, du temps.*' }], { kind: 'fin', label: 'Terminer l’aventure' });
 	await prisma.questChapter.update({ where: { id: ch2.id }, data: { startStepId: e1.id } });
+}
+
+/**
+ * Missions d'expédition de démonstration : une chasse qui réserve trois places aux chasseurs (le
+ * joueur n'en a que deux : il lui en manque un), une battue qui en réserve deux (il peut partir), et
+ * un brouillon que les joueurs ne voient pas.
+ */
+async function seedMissions() {
+	const none = { templateId: null, setId: null, rarity: null, rarityUp: false, wear: null, wearUp: false };
+	const hunters = { ...none, fact: { label: 'Métier', value: 'Chasseur' } };
+	const plan = (over) => ({
+		country: null,
+		text: '',
+		image: null,
+		groups: [{ count: 5, criteria: null }],
+		objectives: [],
+		randomObjectives: 0,
+		bonus: null,
+		minMinutes: 60,
+		maxMinutes: 240,
+		drawsMin: 1,
+		drawsMax: 3,
+		lots: null,
+		...over
+	});
+	await prisma.expeditionMission.createMany({
+		data: [
+			{
+				name: `${TAG} Chasse aux ours`,
+				status: 'publiee',
+				weight: 6,
+				sortOrder: 1,
+				data: plan({
+					country: 'Augeaime',
+					text: 'Un ours énorme terrorise les bûcherons du col. Il faut des **chasseurs** aguerris.',
+					groups: [{ count: 3, criteria: hunters }, { count: 2, criteria: null }],
+					objectives: [{ criteria: { ...none, lineage: 'Goliath' }, count: 1, points: 15 }],
+					randomObjectives: 1,
+					bonus: { lineage: 'hasard', points: 5 },
+					minMinutes: 60,
+					maxMinutes: 360,
+					lots: [
+						{ name: 'Peau d’ours', weight: 3, reward: { points: 25, boosters: 0, held: [], cards: [] } },
+						{ name: 'Griffe porte-bonheur', weight: 1, reward: { points: 0, boosters: 1, held: [], cards: [] } }
+					]
+				})
+			},
+			{
+				name: `${TAG} Battue aux loups`,
+				status: 'publiee',
+				weight: 3,
+				sortOrder: 2,
+				data: plan({
+					country: 'Edenia',
+					text: 'Les loups rôdent autour des fermes de la lisière.',
+					groups: [{ count: 2, criteria: hunters }, { count: 3, criteria: null }],
+					objectives: [{ criteria: { ...none, type: 'monstre' }, count: 1, points: 10 }],
+					bonus: { lineage: 'Pura', points: 4 },
+					minMinutes: 30,
+					maxMinutes: 120,
+					drawsMax: 2
+				})
+			},
+			{ name: `${TAG} Mission en brouillon`, status: 'brouillon', weight: 3, sortOrder: 3, data: plan({ country: 'Mudan', text: 'Pas encore prête.' }) }
+		]
+	});
 }
 
 await clean();

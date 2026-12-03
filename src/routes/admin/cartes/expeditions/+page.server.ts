@@ -1,8 +1,9 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { requireAdmin } from '$lib/server/auth';
 import { CardError } from '$lib/server/cards/settings';
 import { saveConfig } from '$lib/server/expeditions/config';
 import { adminExpeditions, finishNow, renewOffers } from '$lib/server/expeditions/manage';
+import { createExamples, createMission } from '$lib/server/expeditions/missions';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -25,6 +26,24 @@ export const actions: Actions = {
 			return { saved: true };
 		} catch (e) {
 			if (e instanceof SyntaxError) return fail(400, { error: 'Réglages illisibles : recharge la page.' });
+			return failWith(e);
+		}
+	},
+	create: async ({ locals }) => {
+		requireAdmin(locals);
+		let id: number;
+		try {
+			id = await createMission();
+		} catch (e) {
+			return failWith(e);
+		}
+		redirect(303, `/admin/cartes/expeditions/${id}`);
+	},
+	examples: async ({ locals }) => {
+		requireAdmin(locals);
+		try {
+			return { examples: await createExamples() };
+		} catch (e) {
 			return failWith(e);
 		}
 	},
