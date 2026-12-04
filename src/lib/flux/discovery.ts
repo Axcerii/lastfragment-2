@@ -1,6 +1,7 @@
 import { isAddress, type Address } from './address';
 import type { FluxResult } from './quiz';
 import type { RaceId } from './races';
+import charades from '$lib/data/charades-fleurs.json';
 
 // Données publiques des énigmes de /flux. L'ordre de la constellation, les indices et les noms
 // des pays à deviner restent côté serveur ($lib/server/flux/discovery).
@@ -139,6 +140,12 @@ export const COUNTRIES: Country[] = [
 		riddle: "La fleur de la fierté. Une grande fleur à bulbe qui crie son nom. Plante des conquérants, elle survit dans son environnement et s'y adapte."
 	}
 ];
+
+/**
+ * Charade de chaque terre à deviner, par id de pays : un second indice, plus direct que l'énigme,
+ * que la fiche ne dévoile qu'à la demande. Le texte s'édite dans src/lib/data/charades-fleurs.json.
+ */
+export const CHARADES: Record<string, string> = charades;
 
 /** Territoire neutre de Vulcain, rempli du motif des pages personnages (masque tiré de la carte). */
 export const NEUTRAL_MASK = '/flux/vulcain-masque.webp';

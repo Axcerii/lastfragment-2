@@ -2,7 +2,7 @@
     import { tick } from "svelte";
     import { fade, fly, scale } from "svelte/transition";
     import { MediaQuery } from "svelte/reactivity";
-    import { COUNTRIES, MAP_SYMBOL_SIZE, NEUTRAL_MASK, type Country } from "$lib/flux/discovery";
+    import { CHARADES, COUNTRIES, MAP_SYMBOL_SIZE, NEUTRAL_MASK, type Country } from "$lib/flux/discovery";
 
     // Seconde énigme de /flux : la carte du monde. Chaque terre connue en désigne une autre,
     // qu'on révèle en devinant son nom (vérifié par le serveur).
@@ -25,6 +25,7 @@
     let wrong = $state(false);
     let busy = $state(false);
     let justFound = $state<string | null>(null);
+    let charadeShown = $state(false);
     let message = $state("");
     let scroller = $state<HTMLElement | null>(null);
     let input = $state<HTMLInputElement | null>(null);
@@ -54,6 +55,7 @@
         guess = "";
         wrong = false;
         message = "";
+        charadeShown = false;
         if (selectedId && !narrow.current && !descriptionOf(country)) {
             await tick();
             input?.focus();
@@ -132,6 +134,14 @@
         {#if message}
             <p class="message-error" role="alert">{message}</p>
         {/if}
+        <!-- La charade se joue sur le son du nom : un second indice, plus direct, à la demande. -->
+        {#if CHARADES[country.id]}
+            {#if charadeShown}
+                <p class="charade" transition:fade={{ duration: 400 }} {@attach (el) => el.scrollIntoView({ block: "nearest", behavior: "smooth" })}>{CHARADES[country.id]}</p>
+            {:else}
+                <button type="button" class="follow-sound" onclick={() => (charadeShown = true)}>Suivre un son…</button>
+            {/if}
+        {/if}
     {/if}
 {/snippet}
 
@@ -171,7 +181,7 @@
             {#if selected && !narrow.current}
                 <div
                     class="popup {anchor(selected)}"
-                    style="left: {selected.x}%; top: {selected.y}%;"
+                    style="left: {selected.x}%; top: {selected.y}%; --y: {selected.y};"
                     transition:fade={{ duration: 180 }}
                 >
                     {@render sheet(selected)}
@@ -366,10 +376,15 @@
     .popup {
         position: absolute;
         z-index: 5;
-        width: 18rem;
+        width: 20rem;
         --dx: -50%;
         --dy: 1.6rem;
         transform: translate(var(--dx), var(--dy));
+        /* Jamais plus haute que la place qui reste sous le point (au-dessus pour .above). */
+        box-sizing: border-box;
+        max-height: calc((100 - var(--y)) * 1% - 2.4rem);
+        overflow-y: auto;
+        scrollbar-width: thin;
     }
 
     .popup.left {
@@ -382,6 +397,7 @@
 
     .popup.above {
         --dy: calc(-100% - 1.6rem);
+        max-height: calc(var(--y) * 1% - 2.4rem);
     }
 
     h3 {
@@ -421,6 +437,32 @@
         font-size: 1.05rem;
         line-height: 1.45;
         color: rgba(255, 255, 255, 0.85);
+    }
+
+    .charade {
+        padding-left: 0.75rem;
+        border-left: 2px solid var(--accent);
+        font-family: var(--titleFont);
+        font-style: italic;
+        line-height: 1.45;
+        color: rgba(255, 255, 255, 0.75);
+    }
+
+    .follow-sound {
+        align-self: flex-start;
+        padding: 0;
+        font-family: var(--titleFont);
+        font-size: 0.95rem;
+        font-style: italic;
+        color: var(--accent);
+        background: none;
+        border: none;
+        border-bottom: 1px dashed currentColor;
+        cursor: pointer;
+    }
+
+    .follow-sound:hover {
+        text-shadow: 0 0 8px rgba(229, 184, 204, 0.6);
     }
 
     form {

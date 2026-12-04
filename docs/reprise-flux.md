@@ -38,6 +38,7 @@ Où régler :
 | `src/routes/flux/+page.svelte` | Orchestration des étapes, lecture/écriture du localStorage, voyage des dragons, voile du portail |
 | `src/routes/flux/essai/+server.ts` | `POST` qui vérifie une séquence de la constellation ou un nom de pays (limité à 90 requêtes/min par IP) |
 | `src/lib/flux/discovery.ts` | Données publiques : positions des dragons (constellation et carte), pays, énigmes florales, type de progression |
+| `src/lib/data/charades-fleurs.json` | Charades des terres à deviner (par id de pays), dévoilées dans la fiche par « Suivre un son… » |
 | `src/lib/server/flux/discovery.ts` | Secrets : ordre des dragons, indices, noms acceptés et textes révélés des pays |
 | `src/lib/flux/races.ts` | Les trois races : couleurs, symboles, phrases, dragons favorisés |
 | `src/lib/flux/secret.ts` | Le secret : titres de l'onglet, bonne porte, chemin de réponses |

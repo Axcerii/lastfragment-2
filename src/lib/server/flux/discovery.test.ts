@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkConstellation, checkCountry } from './discovery';
+import { CHARADES, COUNTRIES } from '$lib/flux/discovery';
 
 describe('constellation', () => {
 	it('accepte le début de la Genèse et dévoile un indice de plus', () => {
@@ -32,5 +33,13 @@ describe('pays', () => {
 	it('refuse un mauvais nom et les terres données dès le départ', () => {
 		expect(checkCountry('edenia', 'Mudan')).toBeNull();
 		expect(checkCountry('augeaime', 'Augeaime')).toBeNull();
+	});
+});
+
+describe('charades', () => {
+	it('ne visent que des terres à deviner, et toutes', () => {
+		const toGuess = COUNTRIES.filter((c) => c.riddle).map((c) => c.id);
+		expect(Object.keys(CHARADES).sort()).toEqual(toGuess.sort());
+		for (const text of Object.values(CHARADES)) expect(text.trim()).not.toBe('');
 	});
 });
