@@ -153,6 +153,14 @@
     .search input {
         background-color: var(--accent);
         border: var(--primary) 1px solid;
+        /* ce qu'on tape s'écrit en Artrish4 ; la barre étant tournée, le texte se lit de haut en bas */
+        font-family: var(--runeFont);
+        font-size: 28px;
+    }
+
+    .search input::placeholder {
+        font-family: var(--textFont);
+        font-size: 20px;
     }
 
     .card-container {

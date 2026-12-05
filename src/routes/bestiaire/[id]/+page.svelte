@@ -4,6 +4,7 @@
     import ArtistLink from "$lib/components/personnages/ArtistLink.svelte";
     import { safeArtistLink } from "$lib/artist";
     import { parseDragons } from "$lib/game/labels";
+    import { runeReveal } from "$lib/runeReveal";
 
     let { data, form } = $props();
 
@@ -80,7 +81,7 @@
     </div>
 
     <div class="description">
-        <p>{monster.description}</p>
+        <p data-rune use:runeReveal={monster.description}>{monster.description}</p>
     </div>
 
     {#if data.stats}

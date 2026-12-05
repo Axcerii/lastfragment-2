@@ -131,7 +131,7 @@
             <p class="qx-kicker">Aventure</p>
             <h1 class="qx-title">{j.quest.title}</h1>
             {#if j.quest.status === "brouillon"}<p class="draft">Brouillon : seul le MJ voit cette aventure.</p>{/if}
-            {#if j.quest.summary}<div class="summary"><Story text={j.quest.summary} /></div>{/if}
+            {#if j.quest.summary}<div class="summary"><Story text={j.quest.summary} reveal /></div>{/if}
         </div>
         {#if j.chapters.length}
             <ol class="questline" aria-label="Chapitres">
@@ -172,7 +172,7 @@
                 {@const cur = j.current}
                 <article class="page" id="page">
                     <p class="qx-kicker page-kicker">Chapitre {cur.position} · {cur.chapterTitle}</p>
-                    <div class="text"><StepBlocks blocks={cur.step.blocks} /></div>
+                    <div class="text"><StepBlocks blocks={cur.step.blocks} reveal /></div>
 
                     {#if cur.reward && !isEmptyReward(cur.reward)}
                         <p class="reward-hint"><Icon src="/objets/categories/Coffre.svg" color="var(--qx-gold)" size="1.2rem" /> En passant cette étape : {rewardText(cur.reward)}</p>
@@ -278,7 +278,7 @@
                                 <span class="qx-ribbon" class:won={l.filled}>{l.filled ? "Remporté" : `Chapitre ${l.chapterPosition}`}</span>
                             </div>
                         </header>
-                        {#if l.text}<div class="event-text"><Story text={l.text} /></div>{/if}
+                        {#if l.text}<div class="event-text"><Story text={l.text} reveal /></div>{/if}
                         {#if l.kind === "cartes"}
                             {#each l.lines as line, i (i)}
                                 {@const look = objectiveLook({ criteria: line, count: line.target, points: 0 }, names)}

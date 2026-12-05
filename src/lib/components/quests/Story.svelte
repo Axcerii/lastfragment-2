@@ -2,8 +2,11 @@
     // Texte d'une quête, dessiné à partir de son arbre (lib/quests/story.ts). Que des éléments
     // Svelte : rien de ce qu'a tapé le MJ n'est interprété comme du HTML.
     import { parseStory, type Span } from "$lib/quests/story";
+    import { runeReveal } from "$lib/runeReveal";
 
-    let { text }: { text: string } = $props();
+    // reveal : le texte se transcrit depuis l'Artrish la première fois qu'il paraît (côté joueur ;
+    // jamais dans l'aperçu de l'éditeur, qui change à chaque frappe).
+    let { text, reveal = false }: { text: string; reveal?: boolean } = $props();
     let nodes = $derived(parseStory(text));
 </script>
 
@@ -16,7 +19,7 @@
     {/each}
 {/snippet}
 
-<div class="story">
+<div class="story" data-rune={reveal ? "" : undefined} use:runeReveal={reveal ? text : null}>
     {#each nodes as node, i (i)}
         {#if node.kind === "h"}
             <h3>{@render spans(node.spans)}</h3>

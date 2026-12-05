@@ -3,6 +3,7 @@
     import { fade, fly, scale } from "svelte/transition";
     import { MediaQuery } from "svelte/reactivity";
     import { COUNTRIES, MAP_SYMBOL_SIZE, NEUTRAL_MASK, type Country } from "$lib/flux/discovery";
+    import { runeReveal } from "$lib/runeReveal";
 
     // Seconde énigme de /flux : la carte du monde. Chaque terre connue en désigne une autre,
     // qu'on révèle en devinant son nom (vérifié par le serveur).
@@ -111,7 +112,7 @@
         {#if justFound === country.id}
             <p class="revealed" in:scale={{ start: 0.8, duration: 400 }}>Terre révélée</p>
         {/if}
-        <p class="description" in:fade={{ duration: 600 }}>{description}</p>
+        <p class="description" data-rune use:runeReveal={description} in:fade={{ duration: 600 }}>{description}</p>
     {:else}
         <!-- Le symbole du pays, en indice : il dit déjà quelque chose de la terre. -->
         <h3>
@@ -119,7 +120,7 @@
             Terre inconnue
         </h3>
         {#if country.riddle}
-            <p class="description">{country.riddle}</p>
+            <p class="description" data-rune use:runeReveal={country.riddle}>{country.riddle}</p>
         {/if}
         <p class="muted small">Le nom de cette fleur, ou celui de la terre, lève le voile.</p>
         <form onsubmit={submit} class:wrong>

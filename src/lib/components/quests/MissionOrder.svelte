@@ -57,7 +57,7 @@
             <h3>{m.name || "Mission sans nom"}</h3>
         </div>
     </header>
-    {#if m.text}<div class="order-text"><Story text={m.text} /></div>{/if}
+    {#if m.text}<div class="order-text"><Story text={m.text} reveal={!still} /></div>{/if}
 
     <p class="req-title">L’équipe · {m.slots} carte{m.slots > 1 ? "s" : ""}</p>
     <div class="pips" aria-hidden="true">

@@ -4,13 +4,14 @@
     import type { Block } from "$lib/quests/types";
     import Story from "./Story.svelte";
 
-    let { blocks }: { blocks: Block[] } = $props();
+    /** reveal : les textes se transcrivent depuis l'Artrish (étape en cours côté joueur). */
+    let { blocks, reveal = false }: { blocks: Block[]; reveal?: boolean } = $props();
 </script>
 
 <div class="blocks">
     {#each blocks as block, i (i)}
         {#if block.kind === "texte"}
-            {#if block.text.trim()}<Story text={block.text} />{/if}
+            {#if block.text.trim()}<Story text={block.text} {reveal} />{/if}
         {:else if block.kind === "image"}
             <figure>
                 <img src={block.large ?? block.src} alt={block.caption} loading="lazy" />
@@ -25,7 +26,7 @@
                 {/if}
                 <div class="speech">
                     <strong class="who">{block.name || "Personnage"}</strong>
-                    <Story text={block.text} />
+                    <Story text={block.text} {reveal} />
                 </div>
             </div>
         {/if}
