@@ -303,7 +303,7 @@ function stage(root: HTMLElement) {
 			span.classList.remove('reading');
 			span.classList.add('read');
 		}
-		const current = readUpTo < words.length ? words[readUpTo].col! : -1;
+		const current = s <= 0 ? -1 : readUpTo < words.length ? words[readUpTo].col! : -1; // rien d'éclairé avant le départ
 		if (current !== activeCol) {
 			activeCol = current;
 			for (const w of words) if (w.col === current && !w.span!.classList.contains('read')) w.span!.classList.add('reading');
@@ -328,6 +328,9 @@ function stage(root: HTMLElement) {
 		sr.remove();
 		if (staticBefore) root.style.position = positionBefore;
 	}
+
+	// La copie part vide : seul le manuscrit se voit pendant la pause, puis le latin s'écrit.
+	paint(0);
 
 	return { length: full.length, paint, collapse, remove };
 }
