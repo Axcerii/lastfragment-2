@@ -16,6 +16,7 @@
     import { COUNTRY_LABELS, RACE_LABELS, parseDragons } from "$lib/game/labels";
     import { containerLoads, sheetOf } from "$lib/game/sheet";
     import type { SheetData } from "$lib/server/sheet";
+    import { runeReveal } from "$lib/runeReveal";
 
     // Fiche de jeu d'un joueur, d'après les maquettes Figma « Profil Desktop » et « Profil Mobile ».
     // Sert à /profil et à la vue MJ d'un joueur. L'armure et l'inventaire s'ouvrent en panneau latéral.
@@ -141,7 +142,7 @@
         {#if character.description}
             <section>
                 <SectionTitle>Histoire</SectionTitle>
-                <p class="lore">{character.description}</p>
+                <p class="lore" data-rune use:runeReveal={character.description}>{character.description}</p>
             </section>
         {/if}
     </main>

@@ -7,6 +7,7 @@
     import CharacterPlusCountry from "$lib/components/personnages/CharacterPlusCountry.svelte";
     import { safeArtistLink } from "$lib/artist";
     import { COUNTRY_LABELS, RACE_LABELS, parseDragons, splitTags } from "$lib/game/labels";
+    import { runeReveal } from "$lib/runeReveal";
 
     let { data, form } = $props();
 
@@ -72,7 +73,7 @@
         <CensorScreen quote={character.quote} name={character.name} />
     {:else}
         <div class="description">
-            <p>{character.description}</p>
+            <p data-rune use:runeReveal={character.description}>{character.description}</p>
         </div>
     {/if}
 

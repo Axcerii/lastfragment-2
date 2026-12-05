@@ -7,6 +7,7 @@
     import { CHARACTER_DRAFT_KEY, characterDraft } from "$lib/flux/character";
     import { POTENTIAL_AXES, potential, revealFlux, type FluxResult } from "$lib/flux/quiz";
     import { lineageOf, type Race } from "$lib/flux/races";
+    import { runeReveal } from "$lib/runeReveal";
     import {
         COMBAT_STATS,
         CONSO_STATS,
@@ -183,7 +184,8 @@
                     <p class="hidden-flux">Flux : Aucun, flux caché : <strong>{flux.name}</strong></p>
                 {/if}
                 <p class="quote">« {flux.quote} »</p>
-                <p class="description">{flux.description}</p>
+                <!-- transcrite depuis l'Artrish une fois le flux dévoilé -->
+                <p class="description" data-rune use:runeReveal={{ text: flux.description, paused: !revealed }}>{flux.description}</p>
                 {#if lineage?.note}
                     <p class="note">{lineage.note}</p>
                 {/if}
