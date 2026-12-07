@@ -31,7 +31,9 @@
             code: string;
             color: string;
             logo: string | null;
-            slots: { number: number; rarity: number; templateId: number; owned: number }[];
+            slots: { number: number | null; rarity: number; templateId: number; owned: number }[];
+            /** Album Hors-Séries : seulement les cartes possédées, sans numéro ni pourcentage. */
+            horsSerie?: boolean;
         }[];
     }
 
@@ -85,7 +87,8 @@
     }
 
     let albums = $derived(collection.album.map((set) => ({ ...set, progress: progress(set.slots) })));
-    let overall = $derived(progress(collection.album.flatMap((s) => s.slots)));
+    // L'album Hors-Séries ne se complète pas : il ne compte pas dans la collection complète.
+    let overall = $derived(progress(collection.album.filter((s) => !s.horsSerie).flatMap((s) => s.slots)));
 
     let chosen = $state<number | null>(null);
     let albumId = $derived.by(() => {
@@ -225,14 +228,23 @@
                     <span class="tile-head">
                         {#if album.logo}<img src={album.logo} alt="" />{:else}<span class="tile-code">{album.code}</span>{/if}
                         <span class="tile-name">{album.name}</span>
-                        <strong class="tile-pct" class:over={album.progress.percent > 100}>{album.progress.percent} %</strong>
+                        {#if album.horsSerie}
+                            <strong class="tile-pct">{album.slots.length}</strong>
+                        {:else}
+                            <strong class="tile-pct" class:over={album.progress.percent > 100}>{album.progress.percent} %</strong>
+                        {/if}
                     </span>
-                    {@render meter(album.progress, album.id === albumId)}
-                    <span class="tile-foot muted">
-                        {album.progress.owned}/{album.progress.total}
-                        {#if album.progress.uniques}<span class="unique-count">+{album.progress.uniques} ★</span>{/if}
-                        {#if album.progress.complete}<span class="done">Complet</span>{/if}
-                    </span>
+                    {#if album.horsSerie}
+                        <span class="hs-rule" aria-hidden="true"></span>
+                        <span class="tile-foot muted">{plural(album.slots.length, "carte")} hors série</span>
+                    {:else}
+                        {@render meter(album.progress, album.id === albumId)}
+                        <span class="tile-foot muted">
+                            {album.progress.owned}/{album.progress.total}
+                            {#if album.progress.uniques}<span class="unique-count">+{album.progress.uniques} ★</span>{/if}
+                            {#if album.progress.complete}<span class="done">Complet</span>{/if}
+                        </span>
+                    {/if}
                 </button>
             {/each}
         </div>
@@ -246,11 +258,19 @@
                             <span class="kicker">{current.code}</span>
                             <h2>{current.name}</h2>
                         </div>
-                        <strong class="pct" class:over={current.progress.percent > 100}>{current.progress.percent} %</strong>
+                        {#if !current.horsSerie}
+                            <strong class="pct" class:over={current.progress.percent > 100}>{current.progress.percent} %</strong>
+                        {/if}
                     </header>
-                    {@render meter(current.progress, true, true)}
+                    {#if current.horsSerie}
+                        <span class="hs-rule big" aria-hidden="true"></span>
+                    {:else}
+                        {@render meter(current.progress, true, true)}
+                    {/if}
                     <p class="muted hint">
-                        {#if current.progress.complete}
+                        {#if current.horsSerie}
+                            {plural(current.slots.length, "carte")} qui n’appartien{current.slots.length > 1 ? "nent" : "t"} à aucune série.
+                        {:else if current.progress.complete}
                             Album complet !
                             {#if current.progress.uniques}Et {plural(current.progress.uniques, "Unique")} en prime.{:else}Il reste peut-être des Unique à découvrir…{/if}
                         {:else}
@@ -386,6 +406,19 @@
     }
 
     .meter.big {
+        height: 12px;
+    }
+
+    /* Album Hors-Séries : pas de jauge (il ne se complète pas), un filet à sa place. */
+    .hs-rule {
+        display: block;
+        height: 6px;
+        border-radius: 999px;
+        background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--c) 45%, transparent) 0 10px, transparent 10px 16px);
+        opacity: 0.6;
+    }
+
+    .hs-rule.big {
         height: 12px;
     }
 

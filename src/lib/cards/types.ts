@@ -191,6 +191,30 @@ export function formatWear(wear: number): string {
 	return wear.toFixed(6).replace('.', ',');
 }
 
+export type WearInput = { ok: true; value: number | null } | { ok: false; error: string };
+
+/**
+ * Usure choisie par le MJ pour un don (« 0,141592 », « 0.5 », « 1 ») : de 0 à 1, six décimales au
+ * plus, gardée telle quelle (jamais arrondie en douce : elle peut servir d'indice dans un jeu).
+ * Vide : null, l'usure est alors tirée comme dans un booster.
+ */
+export function parseWear(raw: unknown): WearInput {
+	const illegible: WearInput = { ok: false, error: 'Usure illisible : écris-la comme 0,141592.' };
+	const input = String(raw ?? '');
+	// Une saisie démesurée est refusée avant d'être parcourue.
+	if (input.length > 64) return illegible;
+	const text = input.replace(/\s/g, '');
+	if (!text) return { ok: true, value: null };
+	if (text.length > 12) return illegible;
+	const match = /^(\d*)(?:[.,](\d*))?$/.exec(text);
+	if (!match || !/\d/.test(text)) return illegible;
+	const [, whole, decimals = ''] = match;
+	if (decimals.length > 6) return { ok: false, error: 'L’usure s’arrête à six décimales (0,141592).' };
+	const value = Number(`${whole || '0'}.${decimals || '0'}`);
+	if (!(value >= 0 && value <= 1)) return { ok: false, error: 'L’usure va de 0 (neuve) à 1.' };
+	return { ok: true, value: Math.round(value * 1e6) / 1e6 };
+}
+
 // ─── Statuts et séries ───────────────────────────────────────────────────
 
 export const TEMPLATE_STATUSES = {

@@ -1,11 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { prisma } from '$lib/server/prisma';
 import { requireAdmin } from '$lib/server/auth';
-import { giveCard } from '$lib/server/cards/copies';
+import { giveCard, givenMessage } from '$lib/server/cards/copies';
 import { deleteTemplate, duplicateTemplate, readTemplateForm, saveTemplate } from '$lib/server/cards/manage';
 import { CardError } from '$lib/server/cards/settings';
 import { COLLECTOR_SELECT, collectorView, setTotals } from '$lib/server/cards/views';
-import { isCardType, readFace } from '$lib/cards/types';
+import { isCardType, parseWear, readFace } from '$lib/cards/types';
 import { toStatBlock } from '$lib/game/stats';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -167,12 +167,19 @@ export const actions: Actions = {
 		const id = templateId(params.id);
 		if (!id) return fail(400, { error: 'Enregistre la carte avant de la donner.' });
 		const form = await request.formData();
-		const playerId = Number(form.get('playerId'));
-		const count = Math.min(20, Math.max(1, Number(form.get('count')) || 1));
-		if (!Number.isInteger(playerId) || playerId < 1) return fail(400, { error: 'Choisis un joueur.' });
+		// Entiers écrits en chiffres seulement : ni « 1e3 », ni « 0x10 », ni « 2,5 ».
+		const digits = (name: string) => {
+			const text = String(form.get(name) ?? '').trim();
+			return /^\d{1,9}$/.test(text) ? Number(text) : null;
+		};
+		const playerId = digits('playerId');
+		const count = Math.min(20, Math.max(1, digits('count') ?? 1));
+		if (!playerId) return fail(400, { error: 'Choisis un joueur.' });
+		const wear = parseWear(form.get('wear'));
+		if (!wear.ok) return fail(400, { error: wear.error });
 		try {
-			const given = await giveCard(id, playerId, count);
-			return { given };
+			const given = await giveCard(id, playerId, count, wear.value);
+			return { given, message: givenMessage(given, wear.value) };
 		} catch (e) {
 			return failWith(e);
 		}

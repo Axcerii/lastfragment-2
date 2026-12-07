@@ -25,7 +25,8 @@ export function albumCookie(cookies: { get(name: string): string | undefined }):
 }
 
 export interface AlbumSlot {
-	number: number;
+	/** Numéro dans la série ; null dans l'album Hors-Séries, qui ne numérote pas ses cartes. */
+	number: number | null;
 	rarity: number;
 	templateId: number;
 	/** Exemplaires possédés de cette carte. */
@@ -39,6 +40,28 @@ export interface AlbumSet {
 	color: string;
 	logo: string | null;
 	slots: AlbumSlot[];
+	/**
+	 * Album Hors-Séries : les cartes sans série que le joueur possède, et elles seules (ni case vide
+	 * ni pourcentage : il ne se complète pas). Toujours le dernier.
+	 */
+	horsSerie?: true;
+}
+
+/** Id de l'album Hors-Séries : aucune série n'a l'id 0 (auto-incrément à partir de 1). */
+export const HORS_SERIE_ALBUM = 0;
+
+/** Album Hors-Séries, ou null si le joueur n'a aucune carte sans série. Plus rares d'abord, puis par nom. */
+function horsSerieAlbum(
+	cards: { templateId: number; template: { setId: number | null; rarity: number; name: string } }[],
+	counts: Map<number, number>
+): AlbumSet | null {
+	const outside = new Map<number, { rarity: number; name: string }>();
+	for (const card of cards) if (card.template.setId === null) outside.set(card.templateId, card.template);
+	if (outside.size === 0) return null;
+	const slots = [...outside]
+		.sort(([, a], [, b]) => b.rarity - a.rarity || a.name.localeCompare(b.name, 'fr'))
+		.map(([templateId, t]) => ({ number: null, rarity: t.rarity, templateId, owned: counts.get(templateId) ?? 0 }));
+	return { id: HORS_SERIE_ALBUM, name: 'Hors-Séries', code: 'HS', color: '#cfdfc4', logo: null, slots, horsSerie: true };
 }
 
 export interface Collection {
@@ -83,28 +106,32 @@ export async function collectionOf(playerId: number, viewer: Viewer | null): Pro
 		counts.set(card.templateId, (counts.get(card.templateId) ?? 0) + 1);
 	}
 
+	const album: AlbumSet[] = sets
+		.filter((s) => s.templates.some((t) => t.rarity < UNIQUE_RARITY || counts.has(t.id)))
+		.map((s) => ({
+			id: s.id,
+			name: s.name,
+			code: s.code,
+			color: s.color,
+			logo: s.logo,
+			// Une Unique pas encore obtenue reste secrète : ni sa case, ni son numéro.
+			slots: s.templates
+				.filter((t) => t.rarity < UNIQUE_RARITY || counts.has(t.id))
+				.map((t) => ({
+					number: t.number,
+					rarity: t.rarity,
+					templateId: t.id,
+					owned: counts.get(t.id) ?? 0
+				}))
+		}));
+	const outside = horsSerieAlbum(cards, counts);
+	if (outside) album.push(outside);
+
 	return {
 		owner: collectorView(owner),
 		templates,
 		copies: cards.map((c) => ({ ...copyView(c), templateId: c.templateId })),
-		album: sets
-			.filter((s) => s.templates.some((t) => t.rarity < UNIQUE_RARITY || counts.has(t.id)))
-			.map((s) => ({
-				id: s.id,
-				name: s.name,
-				code: s.code,
-				color: s.color,
-				logo: s.logo,
-				// Une Unique pas encore obtenue reste secrète : ni sa case, ni son numéro.
-				slots: s.templates
-					.filter((t) => t.rarity < UNIQUE_RARITY || counts.has(t.id))
-					.map((t) => ({
-						number: t.number as number,
-						rarity: t.rarity,
-						templateId: t.id,
-						owned: counts.get(t.id) ?? 0
-					}))
-			}))
+		album
 	};
 }
 

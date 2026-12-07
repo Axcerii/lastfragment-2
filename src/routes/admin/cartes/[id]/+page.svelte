@@ -12,6 +12,7 @@
     import Chips from "$lib/components/cards/creator/Chips.svelte";
     import ImageSlot from "$lib/components/cards/creator/ImageSlot.svelte";
     import SourcePicker from "$lib/components/cards/creator/SourcePicker.svelte";
+    import WearHint from "$lib/components/cards/WearHint.svelte";
     import { DRAGON_HEX, statBars, type Prefill } from "$lib/cards/prefill";
     import {
         BACKDROPS,
@@ -22,6 +23,7 @@
         FINISHES,
         formatWear,
         FRAMES,
+        parseWear,
         RARITIES,
         TEMPLATE_STATUSES,
         UNIQUE_RARITY,
@@ -100,6 +102,17 @@
     let sourcesOpen = $state(false);
     let saving = $state(false);
     let message = $state("");
+
+    // ─── Don à un joueur ───
+    // Une usure exacte valide passe aussi dans l'aperçu (les plis se placeront autrement : ils
+    // dépendent de l'exemplaire créé).
+    let giveWear = $state("");
+    let giveCheck = $derived(parseWear(giveWear));
+    let given = $state<{ id: number; serial: number }[]>([]);
+    function showGiveWear() {
+        const check = parseWear(giveWear);
+        if (check.ok && check.value !== null) wearPreview = check.value;
+    }
 
     let set = $derived(data.sets.find((s) => s.id === draft.setId) ?? null);
     let look = $derived<CardLook>({
@@ -619,9 +632,16 @@
                         class="panel give"
                         method="POST"
                         action="?/give"
-                        use:enhance={() => async ({ result, update }) => {
-                            await update({ reset: false });
-                            if (result.type === "success") message = `${result.data?.given} exemplaire(s) donné(s).`;
+                        use:enhance={() => {
+                            given = [];
+                            return async ({ result, update }) => {
+                                await update({ reset: false });
+                                if (result.type === "success") {
+                                    const done = result.data as { message: string; given: { id: number; serial: number }[] };
+                                    message = done.message;
+                                    given = done.given;
+                                }
+                            };
                         }}
                     >
                         <h2>Donner à un joueur</h2>
@@ -631,9 +651,34 @@
                                 {#each data.players as p (p.id)}<option value={p.id}>{p.login}{p.character ? ` (${p.character})` : ""}</option>{/each}
                             </select>
                             <input name="count" type="number" min="1" max="20" value="1" aria-label="Nombre" />
-                            <button class="btn btn-accent" disabled={dirty || draft.status === "brouillon"}>Donner</button>
+                            <button class="btn btn-accent" disabled={dirty || draft.status === "brouillon" || !giveCheck.ok}>Donner</button>
                         </div>
+                        <label class="give-wear">
+                            <span>
+                                Usure exacte
+                                <button type="button" class="link" onclick={() => (giveWear = formatWear(wearPreview))}>prendre celle de l’aperçu</button>
+                            </span>
+                            <input
+                                name="wear"
+                                type="text"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                placeholder="Au hasard"
+                                bind:value={giveWear}
+                                oninput={showGiveWear}
+                                aria-describedby="give-wear-help"
+                            />
+                        </label>
+                        <WearHint id="give-wear-help" text={giveWear} />
+                        {#if draft.status === "publiee"}
+                            <small class="muted">Publiée, elle tombe aussi des boosters. Pour une carte offerte seulement (événement, jeu), passe-la en « Retirée » : elle se donne toujours.</small>
+                        {/if}
                         {#if dirty}<small class="muted">Enregistre d’abord la carte.</small>{/if}
+                        {#if given.length}
+                            <p class="given">
+                                {#each given as c (c.id)}<a href="/cartes/carte/{c.id}">Voir l’exemplaire #{c.serial}</a>{/each}
+                            </p>
+                        {/if}
                     </form>
 
                     {#if data.copies.length}
@@ -1005,6 +1050,57 @@
 
     .give .row {
         grid-template-columns: 1fr 5rem auto;
+    }
+
+    .give {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+    }
+
+    .give h2 {
+        margin-bottom: 0;
+    }
+
+    .give-wear {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        font-size: 0.9rem;
+    }
+
+    .give-wear > span {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+
+    .give-wear input {
+        height: 42px;
+        font-size: 17px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .give .link {
+        background: none;
+        border: none;
+        padding: 0;
+        color: var(--accent);
+        font: inherit;
+        font-size: 0.8rem;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
+    .given {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 0.9rem;
+        font-size: 0.85rem;
+    }
+
+    .given a {
+        color: var(--accent);
     }
 
     .copies ul {

@@ -148,8 +148,11 @@ export async function printCopy(
 	templateId: number,
 	ownerId: number | null,
 	origin: string,
-	/** État imposé (clé de WEAR_TIERS) ; sinon tiré comme dans un booster. */
-	wearTier?: string
+	/**
+	 * État imposé : une clé de WEAR_TIERS (la valeur est tirée dans la tranche) ou une usure exacte
+	 * de 0 à 1 (don du MJ) ; sinon tirée comme dans un booster.
+	 */
+	wear?: string | number
 ): Promise<Card | null> {
 	const template = await tx.cardTemplate.findUnique({ where: { id: templateId }, select: { maxPrints: true } });
 	if (!template) return null;
@@ -159,7 +162,8 @@ export async function printCopy(
 	});
 	if (claimed.count !== 1) return null;
 	const { printed } = await tx.cardTemplate.findUniqueOrThrow({ where: { id: templateId }, select: { printed: true } });
-	return tx.card.create({ data: { templateId, ownerId, serial: printed, wear: drawWear(rand, wearTier), origin } });
+	const value = typeof wear === 'number' ? wear : drawWear(rand, wear);
+	return tx.card.create({ data: { templateId, ownerId, serial: printed, wear: value, origin } });
 }
 
 /** La réserve a changé entre sa lecture et son écriture (autre ouverture au même instant). */
