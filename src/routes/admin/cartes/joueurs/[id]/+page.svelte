@@ -7,7 +7,8 @@
     import { untrack } from "svelte";
     import Countdown from "$lib/components/cards/Countdown.svelte";
     import { portrait } from "$lib/game/labels";
-    import { formatSerial, formatWear, padNumber, RARITIES, rarityLabel, wearTier } from "$lib/cards/types";
+    import WearHint from "$lib/components/cards/WearHint.svelte";
+    import { formatSerial, formatWear, padNumber, parseWear, RARITIES, rarityLabel, wearTier } from "$lib/cards/types";
 
     let { data, form } = $props();
 
@@ -54,6 +55,8 @@
 
     // ─── Don d'une carte ───
     let giveQuery = $state("");
+    let giveWear = $state("");
+    let giveCheck = $derived(parseWear(giveWear));
     let giveOptions = $derived(
         giveQuery
             ? data.templates.filter((t) => normalize(`${t.name} ${t.set ?? ""} ${padNumber(t.number)}`).includes(normalize(giveQuery)))
@@ -90,7 +93,12 @@
     </header>
 
     {#if form?.error}<p class="message-error" role="alert">{form.error}</p>{/if}
-    {#if form?.message}<p class="message-success" role="status">{form.message}</p>{/if}
+    {#if form?.message}
+        <p class="message-success" role="status">
+            {form.message}
+            {#each form.given ?? [] as c (c.id)}<a class="copy-link" href="/cartes/carte/{c.id}">Voir l’exemplaire #{c.serial}</a>{/each}
+        </p>
+    {/if}
 
     <div class="columns">
         <section class="panel boosters">
@@ -159,9 +167,14 @@
                     {/each}
                 </select>
                 <div class="row">
-                    <label class="grow">Exemplaires <input name="count" type="number" min="1" max="20" value="1" /></label>
-                    <button class="btn btn-accent">Donner</button>
+                    <label class="count">Exemplaires <input name="count" type="number" min="1" max="20" value="1" /></label>
+                    <label class="grow">
+                        Usure exacte
+                        <input name="wear" type="text" inputmode="decimal" autocomplete="off" placeholder="Au hasard" bind:value={giveWear} aria-describedby="give-wear-help" />
+                    </label>
+                    <button class="btn btn-accent" disabled={!giveCheck.ok}>Donner</button>
                 </div>
+                <WearHint id="give-wear-help" text={giveWear} />
             </form>
         </section>
     </div>
@@ -359,6 +372,30 @@
 
     .grow {
         flex: 1;
+    }
+
+    /* Don d'une carte : sur téléphone, le bouton passe à la ligne plutôt que d'écraser l'usure. */
+    .give .row {
+        flex-wrap: wrap;
+    }
+
+    .count {
+        flex: 0 0 5rem;
+    }
+
+    .give .grow {
+        flex: 1 1 8rem;
+    }
+
+    .give .row > .btn {
+        margin-left: auto;
+    }
+
+    .copy-link {
+        margin-left: 0.6rem;
+        color: inherit;
+        text-decoration: underline;
+        white-space: nowrap;
     }
 
     label {

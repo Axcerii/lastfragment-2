@@ -11,6 +11,8 @@ const { readIds, removeCardsOf, moveCardsOf, unpinCardsOf, MAX_BATCH } = await i
 const { renumberSet } = await import('./manage');
 const playerPage = await import('../../../routes/admin/cartes/joueurs/[id]/+page.server');
 const numbersPage = await import('../../../routes/admin/cartes/series/[id]/numeros/+page.server');
+const templatePage = await import('../../../routes/admin/cartes/[id]/+page.server');
+const { giveCard } = await import('./copies');
 
 function card(id: number, ownerId: number | null, pinned = false) {
 	return { id, templateId: 10, ownerId, serial: id, wear: 0.2, origin: 'booster', pinned, obtainedAt: new Date(0) };
@@ -61,6 +63,93 @@ describe('actions en lot sur les cartes d’un joueur', () => {
 	});
 });
 
+describe('don d’une carte par le MJ', () => {
+	const mj = { id: 9, login: 'mj', role: 2, characterId: null, isAdmin: true };
+	const give = (fields: Record<string, string>) => {
+		const data = new FormData();
+		for (const [k, v] of Object.entries(fields)) data.append(k, v);
+		const request = new Request('http://localhost/', { method: 'POST', body: data });
+		return playerPage.actions.give({ request, locals: { user: mj }, params: { id: '1' } } as never) as Promise<Record<string, unknown>>;
+	};
+
+	beforeEach(() => {
+		Object.assign(db.templates.find((t) => t.id === 11)!, { maxPrints: null, printed: 0 });
+	});
+
+	it('donne l’usure exacte demandée, au millionième, à chaque exemplaire', async () => {
+		const result = await give({ templateId: '11', count: '2', wear: '0,141592' });
+		const made = db.cards.filter((c) => c.templateId === 11);
+		expect(made.map((c) => [c.ownerId, c.serial, c.wear, c.origin])).toEqual([
+			[1, 1, 0.141592, 'mj'],
+			[1, 2, 0.141592, 'mj']
+		]);
+		expect(result.message).toBe('2 exemplaires donnés, usure 0,141592 (Quasi neuve).');
+		expect(result.given).toEqual(made.map((c) => ({ id: c.id, serial: c.serial, wear: 0.141592 })));
+		expect(db.events.filter((e) => e.kind === 'don').map((e) => e.toId)).toEqual([1, 1]);
+	});
+
+	it('va de 0 à 1 inclus', async () => {
+		await give({ templateId: '11', wear: '0' });
+		await give({ templateId: '11', wear: '1' });
+		expect(db.cards.filter((c) => c.templateId === 11).map((c) => c.wear)).toEqual([0, 1]);
+	});
+
+	it('sans usure, la tire au hasard comme un booster', async () => {
+		const result = await give({ templateId: '11', wear: '' });
+		const [copy] = db.cards.filter((c) => c.templateId === 11);
+		expect(copy.wear).toBeGreaterThanOrEqual(0);
+		expect(copy.wear).toBeLessThan(1);
+		expect(result.message).toBe('1 exemplaire donné.');
+	});
+
+	it('refuse une usure fausse sans rien créer', async () => {
+		for (const wear of ['1,2', '0,1234567', '-0,1', 'NaN']) {
+			expect(await give({ templateId: '11', wear })).toMatchObject({ status: 400 });
+		}
+		expect(db.cards.filter((c) => c.templateId === 11)).toHaveLength(0);
+		expect(db.templates.find((t) => t.id === 11)!.printed).toBe(0);
+	});
+
+	// Même don depuis la page de la carte (Espace MJ → Cartes → la carte → Diffusion).
+	const giveFromCard = (fields: Record<string, string>) => {
+		const data = new FormData();
+		for (const [k, v] of Object.entries(fields)) data.append(k, v);
+		const request = new Request('http://localhost/', { method: 'POST', body: data });
+		return templatePage.actions.give({ request, locals: { user: mj }, params: { id: '11' } } as never) as Promise<Record<string, unknown>>;
+	};
+
+	it('depuis la page de la carte : même usure exacte, même message', async () => {
+		const result = await giveFromCard({ playerId: '2', count: '2', wear: '0.5' });
+		expect(db.cards.filter((c) => c.templateId === 11).map((c) => [c.ownerId, c.wear])).toEqual([
+			[2, 0.5],
+			[2, 0.5]
+		]);
+		expect(result.message).toBe('2 exemplaires donnés, usure 0,500000 (Marquée par le combat).');
+	});
+
+	it('depuis la page de la carte : un joueur ou un nombre mal écrit est refusé ou ramené à 1', async () => {
+		for (const playerId of ['1e0', '0x1', ' ', '-1', '0', '1.0']) {
+			expect(await giveFromCard({ playerId, wear: '0,2' }), playerId).toMatchObject({ status: 400 });
+		}
+		expect(await giveFromCard({ playerId: '999', wear: '0,2' })).toMatchObject({ status: 404 });
+		expect(db.cards.filter((c) => c.templateId === 11)).toHaveLength(0);
+		// « 2.5 » ou « 1e1 » ne donnent pas 3 ou 10 exemplaires : un seul.
+		await giveFromCard({ playerId: '1', count: '2.5' });
+		await giveFromCard({ playerId: '1', count: '1e1' });
+		expect(db.cards.filter((c) => c.templateId === 11)).toHaveLength(2);
+	});
+
+	it('giveCard se protège seul d’une usure ou d’un nombre absurdes', async () => {
+		await expect(giveCard(11, 1, 1, Number.NaN)).rejects.toThrow('L’usure va de 0');
+		await expect(giveCard(11, 1, 1, 1.5)).rejects.toThrow('L’usure va de 0');
+		await expect(giveCard(11, 1, 1, -0.1)).rejects.toThrow('L’usure va de 0');
+		expect(await giveCard(11, 1, Number.NaN)).toHaveLength(1);
+		expect(await giveCard(11, 1, 2.5)).toHaveLength(1);
+		expect(await giveCard(11, 1, 500)).toHaveLength(20);
+		await expect(giveCard(13, 1)).rejects.toMatchObject({ status: 404 });
+	});
+});
+
 describe('renumérotation d’une série', () => {
 	it('échange deux numéros sans buter sur l’unicité', async () => {
 		expect(await renumberSet(1, [{ id: 10, number: 2 }, { id: 11, number: 1 }])).toBe(2);
@@ -98,6 +187,13 @@ describe('réservé au MJ', () => {
 		}
 		// Rien n'a bougé.
 		expect(db.cards.map((c) => c.ownerId)).toEqual([1, 1, 2]);
+	});
+
+	it('un joueur ne peut pas se donner une carte depuis la page de la carte', async () => {
+		await expect(
+			templatePage.actions.give({ request: form({ playerId: '2', count: '20', wear: '0' }), locals: { user: player }, params: { id: '10' } } as never)
+		).rejects.toMatchObject({ status: 403 });
+		expect(db.cards).toHaveLength(3);
 	});
 
 	it('sans compte, la page renvoie vers la connexion', async () => {

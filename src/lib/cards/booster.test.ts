@@ -13,7 +13,7 @@ import {
 	weightedPick,
 	type PoolCard
 } from './booster';
-import { WEAR_TIERS, wearTier } from './types';
+import { formatWear, parseWear, WEAR_TIERS, wearTier } from './types';
 
 const H = 60 * 60_000;
 const rules = { minutes: 8 * 60, max: 3 };
@@ -188,6 +188,33 @@ describe('usure', () => {
 		}
 		// Un état inconnu revient au tirage normal, sans planter.
 		expect(drawWear(random, 'parfaite')).toBeLessThan(1);
+	});
+
+	it('lit l’usure choisie par le MJ au millionième, sans l’arrondir', () => {
+		expect(parseWear('')).toEqual({ ok: true, value: null });
+		expect(parseWear('  ')).toEqual({ ok: true, value: null });
+		expect(parseWear(null)).toEqual({ ok: true, value: null });
+		expect(parseWear('0,141592')).toEqual({ ok: true, value: 0.141592 });
+		expect(parseWear('0.141592')).toEqual({ ok: true, value: 0.141592 });
+		expect(parseWear(' 0,07 ')).toEqual({ ok: true, value: 0.07 });
+		expect(parseWear(',5')).toEqual({ ok: true, value: 0.5 });
+		expect(parseWear('0')).toEqual({ ok: true, value: 0 });
+		expect(parseWear('1')).toEqual({ ok: true, value: 1 });
+		expect(parseWear('1,000000')).toEqual({ ok: true, value: 1 });
+		expect(parseWear('0,000001')).toEqual({ ok: true, value: 0.000001 });
+		expect(parseWear('0,999999')).toEqual({ ok: true, value: 0.999999 });
+		// Ce qui est enregistré se relit tel quel sur la carte.
+		const read = parseWear('0,070000');
+		expect(read.ok && read.value !== null && formatWear(read.value)).toBe('0,070000');
+		expect(read.ok && read.value !== null && wearTier(read.value).key).toBe('quasi');
+	});
+
+	it('refuse une usure hors de 0 à 1, trop précise ou illisible', () => {
+		for (const bad of ['1,000001', '2', '-0,1', '0,1234567', 'abc', '0,1,2', '1e-3', ',', '0x1', 'Infinity', '٠,٥', '0'.repeat(13), '0,'.padEnd(5000, '1')]) {
+			expect(parseWear(bad).ok, bad.slice(0, 20)).toBe(false);
+		}
+		// Une saisie démesurée est refusée d'emblée, même faite d'espaces autour d'une bonne valeur.
+		expect(parseWear('0,5' + ' '.repeat(100_000)).ok).toBe(false);
 	});
 
 	it('nomme les tranches', () => {

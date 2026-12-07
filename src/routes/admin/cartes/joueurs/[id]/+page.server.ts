@@ -3,8 +3,9 @@ import { requireAdmin } from '$lib/server/auth';
 import { moveCardsOf, playerCards, readIds, removeCardsOf, replayOpening, unpinCardsOf } from '$lib/server/cards/admin';
 import { giftBoosters, giftHeldBoosters, setBoosterStock } from '$lib/server/cards/boosters';
 import { giftFragments, MAX_FRAGMENT_GIFT, setPoints } from '$lib/server/cards/shop';
-import { giveCard } from '$lib/server/cards/copies';
+import { giveCard, givenMessage } from '$lib/server/cards/copies';
 import { CardError } from '$lib/server/cards/settings';
+import { parseWear } from '$lib/cards/types';
 import type { Actions, PageServerLoad } from './$types';
 
 // Tout /admin est déjà réservé au MJ par hooks.server.ts ; chaque action le revérifie quand même.
@@ -112,7 +113,7 @@ export const actions: Actions = {
 		return { message: `${amount > 0 ? '+' : ''}${amount} booster${Math.abs(amount) > 1 ? 's' : ''} de série.` };
 	},
 
-	/** Donne des exemplaires neufs d'une carte. */
+	/** Donne des exemplaires neufs d'une carte, d'usure tirée au hasard ou choisie au millionième. */
 	give: async ({ request, locals, params }) => {
 		requireAdmin(locals);
 		const id = playerId(params.id);
@@ -120,9 +121,11 @@ export const actions: Actions = {
 		const templateId = intField(form, 'templateId', 1, 999_999);
 		const count = intField(form, 'count', 1, 20) ?? 1;
 		if (!templateId) return fail(400, { error: 'Choisis une carte.' });
+		const wear = parseWear(form.get('wear'));
+		if (!wear.ok) return fail(400, { error: wear.error });
 		try {
-			const given = await giveCard(templateId, id, count);
-			return { message: `${given} exemplaire${given > 1 ? 's' : ''} donné${given > 1 ? 's' : ''}.` };
+			const given = await giveCard(templateId, id, count, wear.value);
+			return { message: givenMessage(given, wear.value), given };
 		} catch (e) {
 			return failWith(e);
 		}
