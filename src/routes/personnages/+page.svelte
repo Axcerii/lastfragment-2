@@ -90,6 +90,7 @@
                 <CharacterCard
                     href="/bestiaire/{monster.id}"
                     nom={monster.name}
+                    signature={monster.signature}
                     image={monster.image}
                     emblem={dragonEmblem(monster.dragon)}
                     tags={[`Danger ${monster.dangerosity}`]}
@@ -102,6 +103,7 @@
                 <CharacterCard
                     href="/personnages/{personnage.id}"
                     nom={personnage.name}
+                    signature={personnage.signature}
                     tags={splitTags(personnage.category)}
                     image={personnage.image}
                     titre={personnage.title}

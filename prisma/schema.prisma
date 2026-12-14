@@ -142,6 +142,8 @@ model Character {
   quote       String? @db.VarChar(400)
   // Lien vers l'artiste du portrait (Twitter/X, Instagram, site…), affiché sur la fiche s'il est renseigné
   artist      String? @db.VarChar(255)
+  // Nom tel qu'il s'écrit en Artrish (« Filia » pour Phillia) ; vide : le nom lui-même
+  signature   String? @db.VarChar(255)
   // Armure choisie par le MJ (ids de `armors`, une par emplacement), sans passer par un inventaire
   armorIds    Json?   @map("armor_ids")
 
@@ -151,6 +153,8 @@ model Character {
   passives        Passive[]
   characterSkills CharacterSkill[]
   dleDays         DleDay[]
+  relationsFrom   Relation[]       @relation("RelationFrom")
+  relationsTo     Relation[]       @relation("RelationTo")
 
   @@map("characters")
 }
@@ -169,6 +173,8 @@ model Monster {
   current     Int     @db.SmallInt
   // Lien vers l'artiste de l'illustration (Twitter/X, Instagram, site…), affiché sur la fiche s'il est renseigné
   artist      String? @db.VarChar(255)
+  // Nom tel qu'il s'écrit en Artrish ; vide : le nom lui-même
+  signature   String? @db.VarChar(255)
   // Armure choisie par le MJ (ids de `armors`, une par emplacement)
   armorIds    Json?   @map("armor_ids")
 
@@ -176,6 +182,24 @@ model Monster {
   statistics Statistic?
 
   @@map("monsters")
+}
+
+// Lien entre deux personnages (« Sœurs », « Mentor », « Rivale »…), affiché en bas de leurs fiches.
+// Une ligne vaut pour les deux fiches ; pour un texte différent de chaque côté, une seconde ligne
+// en sens inverse (B → A) prend le pas sur la première sur la fiche de B.
+model Relation {
+  id          Int    @id @default(autoincrement())
+  characterId Int    @map("character_id")
+  relatedId   Int    @map("related_id")
+  info        String @db.VarChar(255)
+
+  // Relations
+  character Character @relation("RelationFrom", fields: [characterId], references: [id], onDelete: Cascade)
+  related   Character @relation("RelationTo", fields: [relatedId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, relatedId])
+  @@index([relatedId])
+  @@map("relations")
 }
 
 model Statistic {

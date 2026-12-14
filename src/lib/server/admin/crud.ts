@@ -16,7 +16,7 @@ import { hashPassword } from '../auth';
 import { prisma } from '../prisma';
 import { readFlag, readStats, saveStats } from '../stats';
 import { saveImage, UploadError } from '../uploads';
-import { findResource, type Resource } from './resources';
+import { findResource, RelationError, type Resource } from './resources';
 
 // Le back-office est générique : il lit et écrit n'importe quel modèle d'après sa description
 // dans resources.ts. Les accès à Prisma passent donc par des noms de modèles dynamiques.
@@ -347,9 +347,13 @@ export async function toggleField(resource: Resource, id: number, name: string) 
 
 /** Message lisible pour une erreur de base de données courante. */
 export function describeError(e: unknown): string | null {
-	if (e instanceof FormError || e instanceof UploadError) return e.message;
+	if (e instanceof FormError || e instanceof UploadError || e instanceof RelationError) return e.message;
 	if (e instanceof Prisma.PrismaClientKnownRequestError) {
-		if (e.code === 'P2002') return 'Cette valeur est déjà utilisée par un autre enregistrement.';
+		if (e.code === 'P2002') {
+			return e.meta?.modelName === 'Relation'
+				? 'Ces deux personnages ont déjà une relation dans ce sens : modifiez-la.'
+				: 'Cette valeur est déjà utilisée par un autre enregistrement.';
+		}
 		if (e.code === 'P2003') return 'Impossible : cet enregistrement est encore utilisé ailleurs.';
 	}
 	return null;

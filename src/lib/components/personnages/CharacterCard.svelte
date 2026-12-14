@@ -1,10 +1,12 @@
 <script lang="ts">
     import { portrait } from "$lib/game/labels";
+    import RuneName from "./RuneName.svelte";
 
     let {
         href,
         image,
         nom = "Erreur",
+        signature = null,
         emblem = "/pays/Inconnu.svg",
         mort = false,
         titre = "",
@@ -16,6 +18,8 @@
         /** Sans image, la silhouette par défaut est affichée. */
         image?: string | null;
         nom?: string;
+        /** Nom tel qu'il s'écrit en Artrish ; vide : le nom lui-même. */
+        signature?: string | null;
         /** Emblème affiché derrière le portrait (pays ou dragon). */
         emblem?: string;
         mort?: boolean;
@@ -49,6 +53,11 @@
             style="background-image: url('{encodeURI(emblemUrl)}');"
         ></div>
         <div class="absolute hover"></div>
+        <!-- Le nom en Artrish, en colonne dorée le long du bord de la carte, par-dessus le portrait
+             (sur téléphone : à côté du portrait, côté texte). -->
+        <div class="signature" class:mort>
+            <RuneName name={nom} {signature} vertical />
+        </div>
         {#if flags.length > 0}
             <div class="flags">
                 {#each flags as flag}
@@ -140,6 +149,25 @@
     .pays-color.mort {
         filter: invert(26%) sepia(100%) saturate(6787%) hue-rotate(358deg)
             brightness(91%) contrast(127%);
+    }
+
+    /* Colonne dorée : l'Artrish écrit sur l'image, le long du bord gauche, au-dessus du nom. */
+    .signature {
+        position: absolute;
+        top: 0.8rem;
+        left: 0.8rem;
+        z-index: 997;
+        max-height: calc(70% - 1.6rem);
+        overflow: hidden;
+        color: var(--secondary);
+        font-size: 1.55rem;
+        /* une ombre légère, pour rester lisible sur un portrait clair */
+        text-shadow: 0 0 4px rgba(0, 0, 0, 0.75);
+        pointer-events: none;
+    }
+
+    .signature.mort {
+        color: color-mix(in srgb, var(--secondary) 55%, #888);
     }
 
     .flags {
@@ -313,13 +341,13 @@
             gap: 0.3rem;
         }
 
-        /* Le texte s'arrête avant le portrait au lieu de passer dessous. */
+        /* Le texte s'arrête avant le portrait et sa signature au lieu de passer dessous. */
         .inverter:nth-child(odd) .dialogue {
-            padding-right: 37%;
+            padding-right: calc(35% + 1.5rem);
         }
 
         .inverter:nth-child(even) .dialogue {
-            padding-left: 33%;
+            padding-left: calc(30% + 1.5rem);
         }
 
         .dialogue p {
@@ -397,6 +425,24 @@
 
         .description {
             display: none;
+        }
+
+        /* La signature se met à côté du portrait, côté texte : à droite d'un portrait à gauche,
+           à gauche d'un portrait à droite. */
+        .signature {
+            top: 50%;
+            transform: translateY(-50%);
+            max-height: calc(100% - 0.8rem);
+            font-size: 0.8rem;
+        }
+
+        .inverter:nth-child(odd) .signature {
+            left: auto;
+            right: calc(35% + 0.3rem);
+        }
+
+        .inverter:nth-child(even) .signature {
+            left: calc(30% + 0.3rem);
         }
 
         .inverter:nth-child(odd) .character {

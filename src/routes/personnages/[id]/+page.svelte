@@ -5,6 +5,8 @@
     import ArtistLink from "$lib/components/personnages/ArtistLink.svelte";
     import CensorScreen from "$lib/components/personnages/CensorScreen.svelte";
     import CharacterPlusCountry from "$lib/components/personnages/CharacterPlusCountry.svelte";
+    import Relations from "$lib/components/personnages/Relations.svelte";
+    import RuneName from "$lib/components/personnages/RuneName.svelte";
     import { safeArtistLink } from "$lib/artist";
     import { COUNTRY_LABELS, RACE_LABELS, parseDragons, splitTags } from "$lib/game/labels";
     import { runeReveal } from "$lib/runeReveal";
@@ -28,13 +30,19 @@
 
 <main>
     <div class="infos">
-        <div class="character" class:dead={character.dead}>
+        <div class="character">
             <CharacterPlusCountry
                 image={character.image}
                 name={character.name}
                 title={character.title ?? ""}
                 country={character.country}
-            />
+                dead={character.dead}
+            >
+                {#snippet aside()}
+                    <!-- Le nom en Artrish, de haut en bas, à gauche du portrait, centré sur l'image. -->
+                    <RuneName name={character.name} signature={character.signature} vertical class="signature" />
+                {/snippet}
+            </CharacterPlusCountry>
         </div>
         <div class="secondaire">
             {#if censored}
@@ -51,9 +59,6 @@
             {/if}
             {#if artist}
                 <p><span>Artiste</span> : <ArtistLink href={artist} /></p>
-            {/if}
-            {#if character.dead}
-                <p class="status">Décédé</p>
             {/if}
         </div>
         {#if dragons.length > 0 && !censored}
@@ -80,6 +85,10 @@
     {#each data.showcases as showcase (showcase.id)}
         <Showcase cards={showcase.cards} title="Collection de {character.name}" />
     {/each}
+
+    {#if data.relations.length > 0}
+        <Relations relations={data.relations} name={character.name} />
+    {/if}
 
     {#if data.stats}
         <MjPanel
@@ -126,8 +135,7 @@
         text-decoration: underline;
     }
 
-    .censor,
-    .status {
+    .censor {
         color: var(--accent);
         font-family: var(--titleFont);
         font-size: 1.2rem;
@@ -162,8 +170,17 @@
         width: 40%;
     }
 
-    .character.dead {
-        filter: grayscale(1);
+    /* Signature : le nom en Artrish, en colonne de haut en bas, dans la marge à gauche du portrait
+       (qui garde sa taille) et centrée sur sa hauteur. */
+    .character :global(.signature) {
+        position: absolute;
+        top: 50%;
+        right: calc(100% + 1rem);
+        transform: translateY(-50%);
+        max-height: 100%;
+        overflow: hidden;
+        color: var(--secondary);
+        font-size: 3.4rem;
     }
 
     @media screen and (max-width: 600px) {
@@ -177,6 +194,14 @@
         }
         .character {
             width: 100%;
+        }
+        .character :global(.signature) {
+            position: static;
+            transform: none;
+            align-self: center;
+            flex-shrink: 0;
+            margin-right: 0.5rem;
+            font-size: 1.8rem;
         }
         .secondaire {
             width: 100%;

@@ -2,6 +2,7 @@
     import MjPanel from "$lib/components/game/MjPanel.svelte";
     import PatternBackground from "$lib/components/layout/PatternBackground.svelte";
     import ArtistLink from "$lib/components/personnages/ArtistLink.svelte";
+    import RuneName from "$lib/components/personnages/RuneName.svelte";
     import { safeArtistLink } from "$lib/artist";
     import { parseDragons } from "$lib/game/labels";
     import { runeReveal } from "$lib/runeReveal";
@@ -23,8 +24,12 @@
 
 <main>
     <div class="infos">
-        <div class="portrait">
-            <img src={monster.image} alt="Illustration de {monster.name}" />
+        <div class="figure">
+            <!-- Le nom en Artrish, de haut en bas, à gauche de l'illustration. -->
+            <RuneName name={monster.name} signature={monster.signature} vertical class="signature" />
+            <div class="portrait">
+                <img src={monster.image} alt="Illustration de {monster.name}" />
+            </div>
         </div>
         <div class="details">
             <h1>{monster.name}</h1>
@@ -113,11 +118,29 @@
         margin: 0 auto;
     }
 
-    .portrait {
+    .figure {
+        position: relative;
         width: 22rem;
         max-width: 40%;
-        aspect-ratio: 1;
         flex-shrink: 0;
+    }
+
+    /* Signature : le nom en Artrish, en colonne dans la marge à gauche de l'illustration, centrée
+       sur sa hauteur. */
+    .figure :global(.signature) {
+        position: absolute;
+        top: 50%;
+        right: calc(100% + 1rem);
+        transform: translateY(-50%);
+        max-height: 100%;
+        overflow: hidden;
+        color: var(--secondary);
+        font-size: 3.4rem;
+    }
+
+    .portrait {
+        width: 100%;
+        aspect-ratio: 1;
         border: 3px solid var(--primary);
         border-radius: var(--radius);
         overflow: hidden;
@@ -220,9 +243,25 @@
             gap: 1.5rem;
         }
 
-        .portrait {
+        .figure {
             max-width: 100%;
             width: 100%;
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .figure :global(.signature) {
+            position: static;
+            transform: none;
+            align-self: center;
+            flex-shrink: 0;
+            max-height: 80vw;
+            font-size: 1.8rem;
+        }
+
+        .portrait {
+            flex: 1;
+            min-width: 0;
         }
 
         .dragons,

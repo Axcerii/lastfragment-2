@@ -110,6 +110,11 @@ export function portrait(image: string | null | undefined): string {
 	return image || DEFAULT_PORTRAIT;
 }
 
+/** Texte à écrire en Artrish pour un nom : sa signature (« Filia » pour Phillia), sinon le nom. */
+export function runeName(name: string, signature: string | null | undefined): string {
+	return signature?.trim() || name;
+}
+
 /** Les tags d'un personnage sont stockés en une seule chaîne séparée par des virgules. */
 export function splitTags(category: string | null | undefined): string[] {
 	return (category ?? '')
