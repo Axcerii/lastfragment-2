@@ -53,8 +53,33 @@ describe('artistLabel', () => {
 		expect(artistLabel('https://bsky.app/profile/a.bsky.social')).toBe('@a.bsky.social');
 	});
 
-	it('site et chemin sinon', () => {
-		expect(artistLabel('https://www.artstation.com/pseudo/')).toBe('artstation.com/pseudo');
-		expect(artistLabel('https://monsite.fr/')).toBe('monsite.fr');
+	it('DeviantArt', () => {
+		expect(artistLabel('https://www.deviantart.com/pseudo')).toBe('@pseudo');
+		expect(artistLabel('https://www.deviantart.com/pseudo/art/Titre-123456')).toBe('@pseudo');
+		expect(artistLabel('https://pseudo.deviantart.com/')).toBe('@pseudo');
+		expect(artistLabel('https://www.deviantart.com/tag/dragon')).toBe('deviantart.com');
+	});
+
+	it('Pixiv', () => {
+		expect(artistLabel('https://www.pixiv.net/users/12345')).toBe('Pixiv · 12345');
+		expect(artistLabel('https://www.pixiv.net/en/users/12345/artworks')).toBe('Pixiv · 12345');
+		expect(artistLabel('https://www.pixiv.net/member.php?id=12345')).toBe('Pixiv · 12345');
+		expect(artistLabel('https://pixiv.me/pseudo')).toBe('@pseudo');
+		expect(artistLabel('https://www.pixiv.net/artworks/98765')).toBe('pixiv.net');
+	});
+
+	it('Weibo', () => {
+		expect(artistLabel('https://weibo.com/u/1234567890')).toBe('Weibo · 1234567890');
+		expect(artistLabel('https://weibo.com/1234567890/AbCdE')).toBe('Weibo · 1234567890');
+		expect(artistLabel('https://m.weibo.cn/profile/1234567890')).toBe('Weibo · 1234567890');
+		expect(artistLabel('https://weibo.com/n/%E7%94%BB%E5%B8%88')).toBe('@画师');
+		expect(artistLabel('https://www.weibo.com/pseudo')).toBe('@pseudo');
+		expect(artistLabel('https://weibo.com/')).toBe('weibo.com');
+	});
+
+	it('le site seul sinon', () => {
+		expect(artistLabel('https://www.artstation.com/pseudo/')).toBe('artstation.com');
+		expect(artistLabel('https://monsite.fr/galerie/page?x=1')).toBe('monsite.fr');
+		expect(artistLabel('https://x.com/')).toBe('x.com');
 	});
 });
