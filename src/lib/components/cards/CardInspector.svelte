@@ -26,14 +26,24 @@
 
     let copy = $derived(copies[selected] ?? copies[0] ?? null);
 
+    // Au-delà, les boutons d'exemplaires prendraient trop de lignes (trois environ) : une liste
+    // déroulante les remplace. Un téléphone en met moins par ligne.
+    let narrow = $state(false);
+    let maxChips = $derived(narrow ? 12 : 24);
+
     // La page derrière ne défile pas tant que la fenêtre est ouverte. Une fois la fenêtre apparue,
     // elle n'est plus dessinée du tout (le fond la couvre déjà) : ses cartes, ses calques et ses
     // animations sans fin étaient sinon réassemblés à chaque image de la carte qu'on manipule.
     onMount(() => {
+        const phone = matchMedia("(max-width: 600px)");
+        const fit = () => (narrow = phone.matches);
+        fit();
+        phone.addEventListener("change", fit);
         const unlock = lockScroll();
         const root = document.documentElement;
         const hide = setTimeout(() => root.classList.add("card-inspecting"), 260);
         return () => {
+            phone.removeEventListener("change", fit);
             unlock();
             clearTimeout(hide);
             root.classList.remove("card-inspecting");
@@ -73,7 +83,19 @@
         {/if}
     </div>
 
-    {#if copies.length > 1}
+    {#if copies.length > maxChips}
+        <!-- Beaucoup d'exemplaires : une liste déroulante, avec de quoi passer au voisin. -->
+        <div class="copy-picker">
+            <button type="button" class="btn btn-small" disabled={selected <= 0} onclick={() => (selected -= 1)} aria-label="Exemplaire précédent">‹</button>
+            <select aria-label="Exemplaire" value={selected} onchange={(e) => (selected = Number(e.currentTarget.value))}>
+                {#each copies as c, i (c.id)}
+                    <option value={i}>{formatSerial(c.serial, template.maxPrints)} · {wearTier(c.wear).label} · {formatWear(c.wear).slice(0, 5)}</option>
+                {/each}
+            </select>
+            <button type="button" class="btn btn-small" disabled={selected >= copies.length - 1} onclick={() => (selected += 1)} aria-label="Exemplaire suivant">›</button>
+            <span class="muted">{selected + 1} / {copies.length}</span>
+        </div>
+    {:else if copies.length > 1}
         <div class="copies" role="radiogroup" aria-label="Exemplaires">
             {#each copies as c, i (c.id)}
                 <button type="button" role="radio" aria-checked={i === selected} class:on={i === selected} onclick={() => (selected = i)}>
@@ -100,7 +122,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
+        justify-content: safe center;
         gap: 0.9rem;
         padding: 1rem;
         background:
@@ -159,12 +181,40 @@
         font-variant-numeric: tabular-nums;
     }
 
+    /* Les exemplaires passent à la ligne (trois lignes environ avant de laisser place à la liste). */
     .copies {
         display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
         gap: 0.35rem;
+        width: min(36rem, 100%);
+        flex-shrink: 0;
+    }
+
+    .copy-picker {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
         max-width: 100%;
-        overflow-x: auto;
-        padding-bottom: 0.2rem;
+        flex-shrink: 0;
+    }
+
+    .copy-picker select {
+        min-width: 0;
+        max-width: 18rem;
+        padding: 0.3rem 0.5rem;
+        border: 1px solid var(--rarity);
+        border-radius: var(--radius);
+        background: rgb(16, 16, 20);
+        color: var(--foreground);
+        font-size: 0.8rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .copy-picker .muted {
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
     }
 
     .copies button {
