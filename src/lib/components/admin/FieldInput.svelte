@@ -1,6 +1,8 @@
 <script lang="ts">
     import DragonPicker from "./DragonPicker.svelte";
     import EffectsEditor from "./EffectsEditor.svelte";
+    import RelationsEditor from "./RelationsEditor.svelte";
+    import SignatureInput from "./SignatureInput.svelte";
     import StatsEditor from "$lib/components/game/StatsEditor.svelte";
     import Toggle from "$lib/components/ui/Toggle.svelte";
     import type { Field, Option } from "$lib/admin/fields";
@@ -27,7 +29,7 @@
     let pair = $derived(field.type === "badgePair" ? parsePair(value ?? "") : null);
 </script>
 
-<div class="field" class:wide={["textarea", "effects", "stats", "armor", "armorOverride", "dragons"].includes(field.type)}>
+<div class="field" class:wide={["textarea", "effects", "stats", "armor", "armorOverride", "dragons", "relations"].includes(field.type)}>
     {#if field.type === "flag" || field.type === "boolean"}
         <Toggle name={field.name} label={field.label} checked={Boolean(value)} />
     {:else}
@@ -37,6 +39,10 @@
 
         {#if field.type === "text"}
             <input {id} type="text" name={field.name} value={value ?? ""} required={field.required} />
+        {:else if field.type === "signature"}
+            <SignatureInput {id} name={field.name} {value} fallback={field.fallback} required={field.required} />
+        {:else if field.type === "relations"}
+            <RelationsEditor name={field.name} {value} {options} selfId={values.id ?? null} />
         {:else if field.type === "link"}
             <input {id} type="text" inputmode="url" name={field.name} value={value ?? ""} maxlength={MAX_ARTIST_LINK} placeholder="https://x.com/pseudo" required={field.required} />
         {:else if field.type === "number"}
