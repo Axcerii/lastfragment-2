@@ -29,7 +29,7 @@ const LINKED = {
 } as const;
 
 /**
- * Relations d'un personnage, dans l'ordre où le MJ les a créées.
+ * Relations d'un personnage, triées par type de relation puis par nom (voir `byTypeThenName`).
  *
  * Une relation A → B s'affiche sur les deux fiches. Si le MJ a aussi écrit B → A, c'est ce texte-là
  * qui s'affiche sur la fiche de B (chaque fiche préfère la relation écrite de son côté).
@@ -70,10 +70,22 @@ export async function relationsOf(
 			info: row.info,
 			flags
 		};
-		const previous = byOther.get(other.id);
-		// Remplacée sur place, pour garder la position de la première relation créée.
-		if (previous) Object.assign(previous, view);
-		else byOther.set(other.id, view);
+		byOther.set(other.id, view);
 	}
-	return [...byOther.values()];
+	return [...byOther.values()].sort(byTypeThenName);
+}
+
+const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
+
+/**
+ * Ordre d'affichage : les relations de même type ensemble (« Ami » avant « Mentor » avant « Sœur »),
+ * puis les personnages par ordre alphabétique. Ni la casse ni les accents ne séparent deux types.
+ */
+export function byTypeThenName(
+	a: Pick<RelationView, 'info' | 'name' | 'id'>,
+	b: Pick<RelationView, 'info' | 'name' | 'id'>
+): number {
+	return (
+		collator.compare(a.info.trim(), b.info.trim()) || collator.compare(a.name, b.name) || a.id - b.id
+	);
 }
