@@ -418,14 +418,16 @@ button {
 	font-weight: 400;
 }
 
+/* Le manuscrit est posé sous le texte, à sa place finale, plus pâle que lui ; taille, interligne et
+   écart entre bandes sont réglés par le script pour qu'il y tienne. */
 .rune-manuscript {
+	position: absolute;
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	margin-top: 18px;
 	overflow: hidden;
 	visibility: visible;
-	color: var(--primary);
+	color: color-mix(in srgb, var(--primary) 45%, transparent);
 	font-family: var(--runeFont);
 	font-size: 22px;
 	font-style: normal;
@@ -451,11 +453,11 @@ button {
 }
 
 .rune-w.reading {
-	color: var(--secondary);
+	color: color-mix(in srgb, var(--secondary) 80%, transparent);
 }
 
 .rune-w.read {
-	opacity: 0.25;
+	opacity: 0.3;
 }
 
 .rune-sr {

@@ -4,6 +4,12 @@
 
     const ALL_TOOLS = [
         {
+            href: "/outils/lastdle",
+            title: "Lastdle",
+            text: "Un personnage à deviner chaque jour : flux, race, pays, vivant ou mort, descendance et métier te mettent sur la piste.",
+            dragon: "Yinva",
+        },
+        {
             href: "/outils/table",
             title: "Table de jeu",
             text: "Rejoins la partie ouverte par le MJ : plateau, jets de dés, combats et musique en direct.",
@@ -20,12 +26,6 @@
             title: "Cartes à collectionner",
             text: "Ouvre un booster toutes les quelques heures, complète l'album des séries et échange tes doubles avec les autres joueurs.",
             dragon: "Pura",
-        },
-        {
-            href: "/outils/lastdle",
-            title: "Lastdle",
-            text: "Un personnage à deviner chaque jour : flux, race, pays, vivant ou mort, descendance et métier te mettent sur la piste.",
-            dragon: "Yinva",
         },
     ];
 

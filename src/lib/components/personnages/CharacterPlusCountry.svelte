@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Snippet } from "svelte";
     import { portrait } from "$lib/game/labels";
 
     let {
@@ -6,19 +7,25 @@
         name = "Erreur",
         title = "",
         country = "Inconnu",
+        dead = false,
         compact = false,
+        aside,
     }: {
         /** Sans image, la silhouette par défaut est affichée. */
         image?: string | null;
         name?: string;
         title?: string;
         country?: string;
+        /** Portrait et ornements grisés, « Décédé » sous le nom et le titre. */
+        dead?: boolean;
         /** Format du profil : portrait de 207 px, ornement sous le nom au lieu de chevaucher le portrait. */
         compact?: boolean;
+        /** Contenu posé à côté du portrait, centré sur sa hauteur (la signature en Artrish). */
+        aside?: Snippet;
     } = $props();
 </script>
 
-<div class="container" class:compact>
+{#snippet picture()}
     <div class="image">
         <div
             class="background-pays secondary-svg"
@@ -26,12 +33,26 @@
         ></div>
         <img src={portrait(image)} alt="Image de {name},{title}" />
     </div>
+{/snippet}
+
+<div class="container" class:compact class:dead>
+    {#if aside}
+        <div class="image-row">
+            {@render aside()}
+            {@render picture()}
+        </div>
+    {:else}
+        {@render picture()}
+    {/if}
     <div class="name">
         <h2>
             {name}{#if title}
                 <span class="title">, {title}</span>
             {/if}
         </h2>
+        {#if dead}
+            <p class="status">Décédé</p>
+        {/if}
     </div>
     <img
         src="/personnages/Dialogueboxup.svg"
@@ -72,6 +93,23 @@
         margin: auto;
     }
 
+    /* Portrait accompagné : le contenu d'à côté se règle depuis la page (`aside`). */
+    .image-row {
+        position: relative;
+        display: flex;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+    }
+
+    /* sans marge automatique : l'image s'étire sur toute la hauteur de la rangée */
+    .image-row > .image {
+        flex: 1;
+        min-width: 0;
+        height: auto;
+        margin: 0;
+    }
+
     .image img {
         position: absolute;
         left: 50%;
@@ -94,6 +132,19 @@
 
     h2 {
         font-size: 2rem;
+    }
+
+    /* Mort : tout est grisé sauf la mention, qui garde sa couleur. */
+    .dead .image,
+    .dead .dialogue-box {
+        filter: grayscale(1);
+    }
+
+    .status {
+        color: var(--accent);
+        font-family: var(--titleFont);
+        font-size: 1.2rem;
+        letter-spacing: 0.08em;
     }
 
     .compact {

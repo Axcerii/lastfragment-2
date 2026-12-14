@@ -553,20 +553,17 @@
         opacity: 0.7;
     }
 
-    /* Liste des albums : défile de côté sur téléphone, en grille sur ordinateur. */
+    /* Liste des albums : tous affichés, en grille (deux colonnes sur téléphone). Il y en a peu ;
+       s'ils deviennent nombreux, il faudra les replier ou les paginer. */
     .albums {
         display: grid;
-        grid-auto-flow: column;
-        grid-auto-columns: minmax(11.5rem, 70%);
+        grid-template-columns: repeat(auto-fill, minmax(min(14rem, calc(50% - 0.3rem)), 1fr));
         gap: 0.6rem;
-        overflow-x: auto;
         padding: 0.2rem 0.1rem 0.6rem;
-        scroll-snap-type: x mandatory;
-        scrollbar-width: thin;
     }
 
     .album-tile {
-        scroll-snap-align: start;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         gap: 0.45rem;
@@ -632,7 +629,8 @@
 
     .tile-foot {
         display: flex;
-        gap: 0.4rem;
+        flex-wrap: wrap;
+        gap: 0.2rem 0.4rem;
         align-items: center;
         font-size: 0.75rem;
         font-variant-numeric: tabular-nums;
@@ -937,15 +935,6 @@
         }
     }
 
-    @media (min-width: 701px) {
-        .albums {
-            grid-auto-flow: row;
-            grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-            grid-auto-columns: auto;
-            overflow: visible;
-        }
-    }
-
     @media (max-width: 600px) {
         .grid {
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -954,6 +943,29 @@
 
         .count {
             font-size: 0.65rem;
+        }
+
+        .album-tile {
+            padding: 0.6rem 0.65rem;
+        }
+
+        /* Tuile étroite : le code et le pourcentage en haut, le nom entier dessous. */
+        .tile-head {
+            flex-wrap: wrap;
+            row-gap: 0.15rem;
+        }
+
+        .tile-name {
+            order: 3;
+            flex-basis: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            line-height: 1.15;
+            font-size: 0.95rem;
+        }
+
+        .tile-pct {
+            margin-left: auto;
         }
 
         .album-head h2 {

@@ -1,7 +1,9 @@
 // Transcription Artrish → latin des textes longs (descriptions, profil, quêtes, expéditions, flux,
 // énigme des fleurs). Le texte paraît d'abord écrit en Artrish4, en colonnes de haut en bas et de
-// gauche à droite ; puis le latin s'écrit au-dessus, une fenêtre de symboles en tête, pendant que les
-// colonnes du manuscrit se lisent au même rythme. À la fin le manuscrit se replie.
+// gauche à droite, à la place même du texte et plus pâle ; puis le latin s'écrit par-dessus, une
+// fenêtre de symboles en tête, pendant que les colonnes du manuscrit se lisent au même rythme.
+// Le manuscrit ne prend aucune place en plus : trop long pour tenir sous le texte, il s'écrit plus
+// petit. À la fin il s'efface.
 //
 //   <p data-rune use:runeReveal={texte}>{texte}</p>
 //
@@ -21,9 +23,11 @@ const SPEED = 120; // caractères par seconde
 const WINDOW = 2; // symboles brouillés en tête de la transcription
 const PAUSE = 1000; // temps passé sur le manuscrit avant de transcrire (ms)
 const SYMBOLS = [...'⟁⌬⏃⍜⌖⟟⋔⌇◇△▽○⊕⊗⌑⍟'];
-const FONT = 22; // taille de l'Artrish du manuscrit (px), interligne dans app.css
+const FONT = 22; // taille de l'Artrish du manuscrit (px) quand il a la place, et son interligne
 const LINE = 34;
-const MIN_COLUMN = 200; // hauteur minimale d'une colonne du manuscrit (px)
+const BAND_GAP = 14; // écart entre deux bandes de colonnes
+const MIN_SCALE = 0.45; // le manuscrit rapetisse jusque-là pour tenir sous le texte
+const MIN_COLUMN = 200; // hauteur minimale d'une colonne du manuscrit (px), si le texte est assez haut
 const STORAGE = 'lf-artrish-lus';
 const KEPT = 500; // empreintes gardées au plus (les plus anciennes partent)
 
@@ -174,8 +178,8 @@ function stage(root: HTMLElement) {
 	const cs = getComputedStyle(root);
 	const px = (v: string) => parseFloat(v) || 0;
 	const width = root.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+	const height = root.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
 	const flex = cs.display.endsWith('flex');
-	const gap = flex ? px(cs.rowGap) : 0;
 
 	const words = wordsOf(textPieces(root), root);
 
@@ -209,55 +213,76 @@ function stage(root: HTMLElement) {
 	sr.className = 'rune-sr';
 	sr.textContent = words.map((w, i) => (i && w.para !== words[i - 1].para ? '\n' : i ? ' ' : '') + w.text).join('');
 
-	// Le manuscrit : colonnes de haut en bas, de gauche à droite, en bandes si le texte est long.
+	// Le manuscrit : colonnes de haut en bas, de gauche à droite, en bandes si le texte est long,
+	// posé dans la place finale du texte, sous la copie latine.
 	const ms = document.createElement('div');
 	ms.className = 'rune-manuscript';
 	ms.setAttribute('aria-hidden', 'true');
-	if (flex) Object.assign(ms.style, { alignSelf: 'flex-start', marginTop: '0px' });
-	const newBand = () => {
-		const band = document.createElement('div');
-		band.className = 'rune-band';
-		ms.append(band);
-		return band;
-	};
-	let band = newBand();
-	words.forEach((w, i) => {
-		if (i) band.append(w.para !== words[i - 1].para ? '\n' : ' ');
+	Object.assign(ms.style, { top: cs.paddingTop, left: cs.paddingLeft, width: `${width}px`, height: `${height}px` });
+	for (const w of words) {
 		w.span = document.createElement('span');
 		w.span.className = 'rune-w';
 		w.span.textContent = w.text;
-		band.append(w.span);
-	});
+	}
 
 	const staticBefore = cs.position === 'static';
 	const positionBefore = root.style.position;
 	if (staticBefore) root.style.position = 'relative';
-	root.append(latin, ms, sr);
+	root.append(ms, latin, sr);
 
-	// Hauteur des colonnes : juste ce qu'il faut pour tenir en largeur, sans dépasser un écran.
-	const maxHeight = Math.max(MIN_COLUMN, Math.min(440, Math.round(innerHeight * 0.55)));
-	let height = clamp(Math.ceil((lineLength(sr.textContent, root) * LINE) / (width * 0.9)), MIN_COLUMN, maxHeight);
-	band.style.height = `${height}px`;
-	for (let i = 0; i < 12 && band.offsetWidth > width && height < maxHeight; i++) {
-		height = Math.min(maxHeight, Math.round(height * 1.1));
-		band.style.height = `${height}px`;
-	}
-	// Encore trop large : la suite passe dans une nouvelle bande, dessous.
-	for (let guard = 0; guard < 200 && band.offsetWidth > width; guard++) {
-		const left = band.getBoundingClientRect().left;
-		const spans = Array.from(band.querySelectorAll<HTMLElement>('.rune-w'));
-		const cut = spans.find((s) => s.getBoundingClientRect().right - left > width + 1);
-		if (!cut || cut === spans[0]) break;
-		const next = newBand();
-		next.style.height = `${height}px`;
-		cut.previousSibling?.remove(); // l'espace ou le retour qui séparait du mot précédent
-		for (let n: ChildNode | null = cut; n; ) {
-			const after: ChildNode | null = n.nextSibling;
-			next.append(n);
-			n = after;
+	const length = lineLength(sr.textContent, root); // à la taille FONT
+
+	/** Met le manuscrit en colonnes à l'échelle donnée ; vrai s'il tient sous le texte. */
+	function layOut(scale: number) {
+		const font = FONT * scale;
+		const line = LINE * scale;
+		Object.assign(ms.style, { fontSize: `${font}px`, lineHeight: `${line}px`, rowGap: `${BAND_GAP * scale}px` });
+		ms.replaceChildren();
+		const bands: HTMLElement[] = [];
+		const newBand = () => {
+			const band = document.createElement('div');
+			band.className = 'rune-band';
+			ms.append(band);
+			bands.push(band);
+			return band;
+		};
+		let band = newBand();
+		words.forEach((w, i) => {
+			if (i) band.append(w.para !== words[i - 1].para ? '\n' : ' ');
+			band.append(w.span!);
+		});
+
+		// Hauteur des colonnes : juste ce qu'il faut pour tenir en largeur, sans dépasser le texte
+		// ni un écran.
+		const maxHeight = Math.max(font, Math.min(height, Math.max(MIN_COLUMN * scale, Math.min(440, Math.round(innerHeight * 0.55)))));
+		let h = clamp(Math.ceil((length * scale * line) / (width * 0.9)), Math.min(MIN_COLUMN * scale, maxHeight), maxHeight);
+		band.style.height = `${h}px`;
+		for (let i = 0; i < 12 && band.offsetWidth > width && h < maxHeight; i++) {
+			h = Math.min(maxHeight, Math.round(h * 1.1));
+			band.style.height = `${h}px`;
 		}
-		band = next;
+		// Encore trop large : la suite passe dans une nouvelle bande, dessous.
+		for (let guard = 0; guard < 200 && band.offsetWidth > width; guard++) {
+			const left = band.getBoundingClientRect().left;
+			const spans = Array.from(band.querySelectorAll<HTMLElement>('.rune-w'));
+			const cut = spans.find((s) => s.getBoundingClientRect().right - left > width + 1);
+			if (!cut || cut === spans[0]) break;
+			const next = newBand();
+			next.style.height = `${h}px`;
+			cut.previousSibling?.remove(); // l'espace ou le retour qui séparait du mot précédent
+			for (let n: ChildNode | null = cut; n; ) {
+				const after: ChildNode | null = n.nextSibling;
+				next.append(n);
+				n = after;
+			}
+			band = next;
+		}
+		return ms.scrollHeight <= height + 1 && bands.every((b) => b.offsetWidth <= width + 1);
 	}
+
+	// Première estimation d'après la surface, puis on rapetisse tant que ça déborde.
+	let scale = clamp(Math.sqrt((0.8 * width * height) / Math.max(1, length * LINE)), MIN_SCALE, 1);
+	for (let i = 0; i < 15 && !layOut(scale) && scale > MIN_SCALE; i++) scale = Math.max(MIN_SCALE, scale * 0.9);
 
 	// Colonnes du manuscrit, pour éclairer celle qu'on est en train de lire.
 	let colKey = '';
@@ -310,15 +335,11 @@ function stage(root: HTMLElement) {
 		}
 	}
 
-	/** Replie le manuscrit ; rend la durée du repli (ms). */
+	/** Efface le manuscrit ; rend la durée du fondu (ms). */
 	function collapse(fast: boolean) {
-		const duration = fast ? 0.3 : 0.6;
-		ms.style.height = `${ms.offsetHeight}px`;
-		void ms.offsetHeight;
-		ms.style.transition = `height ${duration}s ease, opacity ${duration}s ease, margin ${duration}s ease`;
-		ms.style.height = '0px';
+		const duration = fast ? 0.3 : 0.8;
+		ms.style.transition = `opacity ${duration}s ease`;
 		ms.style.opacity = '0';
-		ms.style.marginTop = `${-gap}px`; // dans une colonne flex, l'écart avant le manuscrit part avec lui
 		return duration * 1000;
 	}
 

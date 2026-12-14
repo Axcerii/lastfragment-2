@@ -29,6 +29,7 @@ const options = (labels: Record<string, string>): Option[] =>
 export const BULK_FIELDS: BulkField[] = [
 	{ name: 'name', label: 'Nom', type: 'text', required: true, shown: true },
 	{ name: 'title', label: 'Titre', type: 'text', nullable: true, shown: false },
+	{ name: 'signature', label: 'Signature (Artrish)', type: 'text', nullable: true, shown: false },
 	{ name: 'job', label: 'Métier', type: 'text', nullable: true, shown: true },
 	{ name: 'flux', label: 'Flux', type: 'text', nullable: true, shown: true },
 	{ name: 'race', label: 'Race', type: 'select', options: options(RACE_LABELS), shown: true },

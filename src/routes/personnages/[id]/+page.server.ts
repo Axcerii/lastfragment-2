@@ -4,6 +4,7 @@ import { toStatBlock } from '$lib/game/stats';
 import { requireAdmin } from '$lib/server/auth';
 import { censor } from '$lib/server/characters';
 import { prisma } from '$lib/server/prisma';
+import { relationsOf } from '$lib/server/relations';
 import { showcaseOf } from '$lib/server/cards/collection';
 import { cardsVisibleTo } from '$lib/server/cards/settings';
 import { readFlag, readStats, saveStats } from '$lib/server/stats';
@@ -35,6 +36,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const { statistics, ...fiche } = character;
 	return {
 		showcases,
+		relations: await relationsOf(fiche, isAdmin),
 		character: censor(fiche, isAdmin),
 		// Les stats ne partent vers le navigateur que pour le MJ.
 		stats: isAdmin ? toStatBlock(statistics) : null
