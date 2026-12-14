@@ -88,7 +88,7 @@ const resources: Resource[] = [
 			{ name: 'image', label: 'Portrait', type: 'image', folder: 'personnages', list: true, help: 'Facultatif : sans portrait, la silhouette par défaut est affichée.' },
 			{ name: 'artist', label: 'Artiste', type: 'link', help: 'Facultatif : lien vers l’artiste du portrait (Twitter/X, Instagram, site…), affiché sur la fiche.' },
 			{ name: 'name', label: 'Nom', type: 'text', required: true, list: true },
-			{ name: 'signature', label: 'Signature (Artrish)', type: 'text', help: 'Facultatif : le nom tel qu’il s’écrit en Artrish (« Filia » pour Phillia). Vide : le nom lui-même.' },
+			{ name: 'signature', label: 'Signature (Artrish)', type: 'signature', fallback: 'name', help: 'Facultatif : le nom tel qu’il s’écrit en Artrish (« Filia » pour Phillia). Vide : le nom lui-même.' },
 			{ name: 'title', label: 'Titre', type: 'text', list: true },
 			{ name: 'country', label: 'Pays', type: 'select', options: option(Object.keys(COUNTRY_LABELS), COUNTRY_LABELS), required: true },
 			{ name: 'race', label: 'Race', type: 'select', options: option(Object.keys(RACE_LABELS), RACE_LABELS), required: true },
@@ -102,6 +102,12 @@ const resources: Resource[] = [
 			{ name: 'dead', label: 'Mort', type: 'boolean', list: true },
 			{ name: 'censored', label: 'Censuré (teaser)', type: 'boolean', list: true, help: 'Le personnage apparaît, mais ses informations sont masquées pour les joueurs.' },
 			{ name: 'quote', label: 'Citation', type: 'text', help: 'Affichée à la place de la description quand la fiche est censurée.' },
+			{
+				name: 'relations',
+				label: 'Relations',
+				type: 'relations',
+				help: 'Affichées en bas des deux fiches. Le second texte, facultatif, remplace le premier sur la fiche de l’autre personnage (« Mentor » ici, « Élève » chez lui).'
+			},
 			{ name: 'stats', label: 'Statistiques', type: 'stats', owner: 'characterId' }
 		]
 	},
@@ -144,7 +150,7 @@ const resources: Resource[] = [
 			{ name: 'image', label: 'Illustration', type: 'image', folder: 'monsters', required: true, list: true },
 			{ name: 'artist', label: 'Artiste', type: 'link', help: 'Facultatif : lien vers l’artiste de l’illustration (Twitter/X, Instagram, site…), affiché sur la fiche.' },
 			{ name: 'name', label: 'Nom', type: 'text', required: true, list: true },
-			{ name: 'signature', label: 'Signature (Artrish)', type: 'text', help: 'Facultatif : le nom tel qu’il s’écrit en Artrish (« Filia » pour Phillia). Vide : le nom lui-même.' },
+			{ name: 'signature', label: 'Signature (Artrish)', type: 'signature', fallback: 'name', help: 'Facultatif : le nom tel qu’il s’écrit en Artrish. Vide : le nom lui-même.' },
 			{ name: 'dragon', label: 'Descendance', type: 'dragons', list: true },
 			{ name: 'size', label: 'Taille', type: 'text' },
 			{ name: 'weight', label: 'Poids', type: 'text' },

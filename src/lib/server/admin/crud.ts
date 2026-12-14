@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
 import { error } from '@sveltejs/kit';
 import { VIRTUAL_TYPES, type Field, type Option } from '$lib/admin/fields';
+import { parseRows, planRows, toRows } from '$lib/admin/relations';
+import type { RelationRow } from '$lib/admin/fields';
 import { parseArtistLink } from '$lib/artist';
 import { pairKey } from '$lib/game/badges';
 import { parseEffects } from '$lib/game/bonus';
@@ -42,6 +44,10 @@ function includeFor(resource: Resource): Row | undefined {
 			include[field.relation] = target.include ? { include: target.include } : true;
 		}
 		if (field.type === 'stats') include.statistics = true;
+		if (field.type === 'relations') {
+			include.relationsFrom = true;
+			include.relationsTo = true;
+		}
 		if (field.type === 'armor') include.armors = true;
 		if (field.type === 'armorOverride') include.armorInPlayer = true;
 	}
@@ -121,6 +127,9 @@ export async function getRecord(resource: Resource, id: number | null) {
 			case 'stats':
 				values[field.name] = toStatBlock(record.statistics);
 				break;
+			case 'relations':
+				values[field.name] = toRows(record.id, [...(record.relationsFrom ?? []), ...(record.relationsTo ?? [])]);
+				break;
 			case 'armor': {
 				const armor = record.armors?.[0];
 				values[field.name] = { statistics: armor?.statistics ?? '', values: armor?.values ?? '' };
@@ -143,14 +152,14 @@ export async function getRecord(resource: Resource, id: number | null) {
 	return { title: resource.title(record), values };
 }
 
-/** Listes de choix des champs relation. */
+/** Listes de choix des champs relation (et des personnages, pour l'éditeur de relations). */
 export async function relationOptions(resource: Resource): Promise<Record<string, Option[]>> {
-	const fields = resource.fields.filter((f) => f.type === 'relation');
+	const fields = resource.fields.filter((f) => f.type === 'relation' || f.type === 'relations');
 	const lists = await Promise.all(
 		fields.map(async (field) => {
-			const target = getResource(field.resource);
+			const target = getResource(field.type === 'relation' ? field.resource : 'personnages');
 			const records: Row[] = await delegate(target).findMany({
-				where: field.filter,
+				where: field.type === 'relation' ? field.filter : undefined,
 				include: target.include,
 				orderBy: target.orderBy
 			});
@@ -317,8 +326,43 @@ async function consumeBadges(record: Row) {
 	}
 }
 
+/**
+ * Relations envoyées par l'éditeur de la fiche, vérifiées avant toute écriture (une erreur ne doit
+ * pas laisser un personnage à moitié créé). `null` : pas d'éditeur de relations dans ce formulaire.
+ */
+async function readRelations(resource: Resource, form: FormData, id: number | null): Promise<RelationRow[] | null> {
+	const field = resource.fields.find((f) => f.type === 'relations');
+	if (!field || !form.has(`${field.name}_present`)) return null;
+	const parsed = parseRows(
+		form.getAll(`${field.name}_other`),
+		form.getAll(`${field.name}_info`),
+		form.getAll(`${field.name}_back`),
+		id
+	);
+	if (!parsed.ok) throw new FormError(parsed.error);
+	const others = parsed.rows.map((r) => r.other);
+	if (others.length && (await prisma.character.count({ where: { id: { in: others } } })) !== others.length) {
+		throw new FormError('Relations : un des personnages liés n’existe plus.');
+	}
+	return parsed.rows;
+}
+
+/** Remet les relations du personnage à l'image des lignes de l'éditeur. */
+async function saveRelations(characterId: number, rows: RelationRow[]) {
+	await prisma.$transaction(async (tx) => {
+		const existing = await tx.relation.findMany({
+			where: { OR: [{ characterId }, { relatedId: characterId }] }
+		});
+		const plan = planRows(characterId, existing, rows);
+		if (plan.remove.length) await tx.relation.deleteMany({ where: { id: { in: plan.remove } } });
+		for (const u of plan.update) await tx.relation.update({ where: { id: u.id }, data: { info: u.info } });
+		if (plan.create.length) await tx.relation.createMany({ data: plan.create });
+	});
+}
+
 /** Crée (`id` nul) ou met à jour un enregistrement. Renvoie son identifiant. */
 export async function saveRecord(resource: Resource, id: number | null, form: FormData) {
+	const relations = await readRelations(resource, form, id);
 	const data = await readColumns(resource, form, id === null);
 	const record: Row =
 		id === null
@@ -326,6 +370,7 @@ export async function saveRecord(resource: Resource, id: number | null, form: Fo
 			: await delegate(resource).update({ where: { id }, data });
 
 	await saveVirtual(resource, record.id, form, record);
+	if (relations) await saveRelations(record.id, relations);
 	if (id === null && resource.model === 'badgeFusion') await consumeBadges(record);
 	return record.id as number;
 }
