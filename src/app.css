@@ -143,11 +143,14 @@ a {
 
 /* Fin du reset */
 
-/* Écriture de Last Fragment : on tape en lettres latines, la font assemble les syllabes. */
+/* Écriture de Last Fragment : on tape en lettres latines, la font assemble les syllabes.
+   « block » : tant qu'elle n'est pas arrivée, le texte reste invisible au lieu de s'afficher en clair
+   dans la police de repli. Elle est préchargée dans app.html, l'attente est donc très courte ; passé
+   3 s sans elle (réseau très lent), le navigateur affiche quand même le repli. */
 @font-face {
 	font-family: 'Artrish4';
 	src: url('/fonts/Artrish4.woff2') format('woff2');
-	font-display: swap;
+	font-display: block;
 }
 
 :root {
