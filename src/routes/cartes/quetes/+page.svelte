@@ -370,7 +370,7 @@
         aspect-ratio: 4 / 3;
         max-width: 100%;
         background:
-            url("/personnages/backgroundpattern.png") center / 160% repeat,
+            url("/personnages/backgroundpattern.webp") center / 160% repeat,
             radial-gradient(90% 90% at 50% 30%, rgba(210, 182, 116, 0.2), transparent 70%),
             #16130f;
         overflow: hidden;

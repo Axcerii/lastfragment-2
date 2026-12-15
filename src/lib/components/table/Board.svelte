@@ -655,7 +655,7 @@
 
     .background.empty {
         background-color: #1f1f1f;
-        background-image: url("/layout/soft-neige1B1B1B.png");
+        background-image: url("/layout/soft-neige1B1B1B.webp");
     }
 
     .tint,

@@ -4,6 +4,7 @@
     import DleCountdown from "$lib/components/game/DleCountdown.svelte";
     import { DLE_COLUMNS, dragonIcon, previousDay, type DleRow, type DleStats } from "$lib/game/dle";
     import { portrait } from "$lib/game/labels";
+    import { vignette } from "$lib/images";
 
     let { data } = $props();
 
@@ -293,7 +294,7 @@
             {:else}
                 {#if answer}
                     <section class="victory panel">
-                        <img src={portrait(answer.image)} alt="" />
+                        <img src={vignette(portrait(answer.image), 320)} alt="" />
                         <div class="victory-text">
                             <p class="muted">Bravo, c'était</p>
                             <strong>{answer.name}</strong>
@@ -349,7 +350,7 @@
                                             onmouseenter={() => (highlighted = i)}
                                             onclick={() => guess(candidate.id)}
                                         >
-                                            <img src={portrait(candidate.image)} alt="" loading="lazy" />
+                                            <img src={vignette(portrait(candidate.image), 160)} alt="" loading="lazy" />
                                             <span>
                                                 <strong>{candidate.name}</strong>
                                                 {#if candidate.title}<span class="muted">{candidate.title}</span>{/if}
@@ -379,7 +380,7 @@
                         {#each rows.toReversed() as row (row.id)}
                             <div class="line" class:fresh={row.id === freshId} role="row">
                                 <span class="who" role="cell" class:right={row.correct} title={row.name}>
-                                    <img src={portrait(row.image)} alt="" />
+                                    <img src={vignette(portrait(row.image), 320)} alt="" />
                                     <span class="name">{row.name}</span>
                                 </span>
                                 {#each DLE_COLUMNS as column, i (column.key)}
@@ -428,7 +429,7 @@
                                 {#each data.account.ranking.entries as entry (entry.rank)}
                                     <li class:me={entry.me}>
                                         <span class="rank">{entry.rank}</span>
-                                        <img src={portrait(entry.character?.image)} alt="" />
+                                        <img src={vignette(portrait(entry.character?.image), 160)} alt="" loading="lazy" />
                                         <span class="who-rank">
                                             <strong>{entry.login}</strong>
                                             {#if entry.character}<span class="muted">{entry.character.name}</span>{/if}
@@ -463,7 +464,7 @@
                     <p class="yesterday muted">
                         Hier, c'était
                         <a href="/personnages/{data.yesterday.id}">
-                            <img src={portrait(data.yesterday.image)} alt="" />
+                            <img src={vignette(portrait(data.yesterday.image), 160)} alt="" />
                             {data.yesterday.name}
                         </a>
                     </p>

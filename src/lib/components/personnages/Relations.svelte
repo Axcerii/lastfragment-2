@@ -2,6 +2,7 @@
     // Personnages liés, en bas d'une fiche : une rangée qui défile de gauche à droite.
     // Chaque lien montre le portrait, le nom en Artrish, le nom en latin et la relation.
     import { countryIcon, portrait } from "$lib/game/labels";
+    import { vignette, vignetteSrcset } from "$lib/images";
     import RuneName from "./RuneName.svelte";
 
     interface Linked {
@@ -72,7 +73,14 @@
                     <a href="/personnages/{relation.id}" class="relation" class:dead={relation.dead}>
                         <span class="portrait">
                             <span class="emblem" style="background-image: url('{countryIcon(relation.country)}')"></span>
-                            <img src={portrait(relation.image)} alt="" loading="lazy" />
+                            <img
+                                src={vignette(portrait(relation.image), 320)}
+                                srcset={vignetteSrcset(portrait(relation.image), [160, 320, 480])}
+                                sizes="180px"
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                            />
                         </span>
                         <RuneName name={relation.name} signature={relation.signature} class="rune" />
                         <strong class="name">{relation.name}</strong>

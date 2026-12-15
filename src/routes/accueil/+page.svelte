@@ -15,7 +15,28 @@
         const release = lockScroll();
         hoverFragment();
 
-        return release;
+        // Sur ordinateur, les fragments des autres liens se chargent en douce une fois la page
+        // affichée : au survol d'un lien, l'illustration change sans attendre le réseau.
+        let warmUp: ReturnType<typeof setTimeout> | undefined;
+        const warm = () => {
+            warmUp = setTimeout(() => {
+                for (const set of ['Personnages', 'Outils', 'Connexion', 'Don_de_flux']) {
+                    for (const part of ['Centrale', 'Haut', 'Haut_Gauche', 'Haut_Droite', 'Bas_Droite', 'Bas_Gauche']) {
+                        new Image().src = `/accueil/Fragments/${set}/${part}.webp`;
+                    }
+                }
+            }, 300);
+        };
+        if (matchMedia('(hover: hover)').matches) {
+            if (document.readyState === 'complete') warm();
+            else addEventListener('load', warm, { once: true });
+        }
+
+        return () => {
+            release();
+            removeEventListener('load', warm);
+            clearTimeout(warmUp);
+        };
     });
 
     let altFragment = $state('Représentation d\'un morceau de verre brisé en 6');
@@ -124,26 +145,26 @@
     </div>
 
     <div class="tout" style="top: {toutY}%; right: {toutX}%;">
-        <img src="/accueil/LeTout.png" alt="Logo de Last Fragment, Le Tout">
+        <img src="/accueil/LeTout.webp" alt="Logo de Last Fragment, Le Tout">
     </div>
 
     <div class="fragment">
-        <img src="/accueil/Fragments/{fragmentIllustration}/Centrale.png" class="centrale" alt="{altFragment}" 
+        <img src="/accueil/Fragments/{fragmentIllustration}/Centrale.webp" class="centrale" alt="{altFragment}" 
         style="width: {centrale[0]}%; top: {centrale[1]}%; right: {centrale[2]}%">
 
-        <img src="/accueil/Fragments/{fragmentIllustration}/Haut.png" class="haut" alt="" 
+        <img src="/accueil/Fragments/{fragmentIllustration}/Haut.webp" class="haut" alt="" 
         style="width: {haut[0]}%; top: {haut[1]}%; right: {haut[2]}%">
 
-        <img src="/accueil/Fragments/{fragmentIllustration}/Haut_Gauche.png" class="haut_gauche" alt="" 
+        <img src="/accueil/Fragments/{fragmentIllustration}/Haut_Gauche.webp" class="haut_gauche" alt="" 
         style="width: {haut_gauche[0]}%; top: {haut_gauche[1]}%; left: {haut_gauche[2]}%">
 
-        <img src="/accueil/Fragments/{fragmentIllustration}/Haut_Droite.png" class="haut_droite" alt="" 
+        <img src="/accueil/Fragments/{fragmentIllustration}/Haut_Droite.webp" class="haut_droite" alt="" 
         style="width: {haut_droite[0]}%; top: {haut_droite[1]}%; right: {haut_droite[2]}%">
 
-        <img src="/accueil/Fragments/{fragmentIllustration}/Bas_Droite.png" class="bas_droite" alt="" 
+        <img src="/accueil/Fragments/{fragmentIllustration}/Bas_Droite.webp" class="bas_droite" alt="" 
         style="width: {bas_droite[0]}%; bottom: {bas_droite[1]}%; right: {bas_droite[2]}%">
 
-        <img src="/accueil/Fragments/{fragmentIllustration}/Bas_Gauche.png" class="bas_gauche" alt="" 
+        <img src="/accueil/Fragments/{fragmentIllustration}/Bas_Gauche.webp" class="bas_gauche" alt="" 
         style="width: {bas_gauche[0]}%; bottom: {bas_gauche[1]}%; right: {bas_gauche[2]}%">
     </div>
     

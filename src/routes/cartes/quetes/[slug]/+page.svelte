@@ -411,7 +411,7 @@
         border-radius: 12px;
         border: 1px solid color-mix(in srgb, var(--qx-gold) 45%, transparent);
         background:
-            url("/personnages/backgroundpattern.png") center / 70% repeat,
+            url("/personnages/backgroundpattern.webp") center / 70% repeat,
             radial-gradient(90% 120% at 0% 0%, rgba(229, 184, 204, 0.14), transparent 55%),
             radial-gradient(70% 100% at 100% 100%, rgba(210, 182, 116, 0.14), transparent 60%),
             #15120e;

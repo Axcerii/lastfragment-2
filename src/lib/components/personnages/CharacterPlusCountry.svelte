@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
     import { portrait } from "$lib/game/labels";
+    import { vignette, vignetteSrcset } from "$lib/images";
 
     let {
         image,
@@ -31,7 +32,13 @@
             class="background-pays secondary-svg"
             style="background-image: url('/pays/{country}.svg')"
         ></div>
-        <img src={portrait(image)} alt="Image de {name},{title}" />
+        <!-- portrait sur ~400 px de haut : la copie réduite suffit, même sur un écran à haute densité -->
+        <img
+            src={vignette(portrait(image), 720)}
+            srcset={vignetteSrcset(portrait(image), [480, 720, 1080])}
+            sizes="(max-width: 600px) 90vw, 400px"
+            alt="Image de {name},{title}"
+        />
     </div>
 {/snippet}
 
