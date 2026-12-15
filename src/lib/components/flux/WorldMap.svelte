@@ -228,7 +228,7 @@
     .neutral {
         position: absolute;
         inset: 0;
-        background: url("/personnages/backgroundpattern.png") center / 32% repeat;
+        background: url("/personnages/backgroundpattern.webp") center / 32% repeat;
         mask: var(--mask) center / 100% 100% no-repeat;
         /* Le motif d'origine est presque noir : éclairci pour se lire sur la carte. */
         filter: brightness(2.2) sepia(0.35);

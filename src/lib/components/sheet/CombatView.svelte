@@ -174,7 +174,7 @@
         padding: 1rem 1.5rem;
         box-sizing: border-box;
         background-color: var(--background);
-        background-image: url("/layout/soft-neige1B1B1B.png");
+        background-image: url("/layout/soft-neige1B1B1B.webp");
         overflow-y: auto;
     }
 

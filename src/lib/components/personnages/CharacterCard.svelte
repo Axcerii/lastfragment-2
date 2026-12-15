@@ -1,5 +1,6 @@
 <script lang="ts">
     import { portrait } from "$lib/game/labels";
+    import { vignette, vignetteSrcset } from "$lib/images";
     import RuneName from "./RuneName.svelte";
 
     let {
@@ -45,7 +46,18 @@
 <a {href} class="inverter">
     <div class="character-card">
         <div class="absolute character-wrapper">
-            <img src={portrait(image)} alt="Image de {nom}" class="character" class:mort />
+            <!-- copie réduite à la taille de la carte (323 px de large, 30 % de l'écran sur téléphone),
+                 chargée seulement quand la carte approche de l'écran -->
+            <img
+                src={vignette(portrait(image), 480)}
+                srcset={vignetteSrcset(portrait(image), [320, 480, 720])}
+                sizes="(max-width: 600px) 30vw, 323px"
+                loading="lazy"
+                decoding="async"
+                alt="Image de {nom}"
+                class="character"
+                class:mort
+            />
         </div>
         <div
             class="absolute pays pays-color"

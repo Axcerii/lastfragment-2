@@ -58,7 +58,7 @@
         top: 0;
         left: 0;
         position: absolute;
-        background-image: url("/layout/Tampon_Mapping_active.png");
+        background-image: url("/layout/Tampon_Mapping_active.webp");
         opacity: 40%;
         z-index: 998;
         transition: all ease-in-out 400ms;

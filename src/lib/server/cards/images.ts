@@ -17,7 +17,9 @@ const MAX_UPLOAD = 15 * 1024 * 1024;
 const RENDER_FOLDER = 'cartes/rendus';
 const THUMB_FOLDER = 'cartes/miniatures';
 export const SOURCE_FOLDER = 'cartes/sources';
-const HIDDEN_FOLDERS = [RENDER_FOLDER, THUMB_FOLDER];
+/** Copies réduites des portraits (voir $lib/server/vignettes). */
+export const VIGNETTE_FOLDER = 'vignettes';
+const HIDDEN_FOLDERS = [RENDER_FOLDER, THUMB_FOLDER, VIGNETTE_FOLDER];
 
 /** Emblèmes du site, utilisables comme logo de série ou comme illustration. */
 const STATIC_FOLDERS = ['dragons', 'pays', 'icones'];
@@ -126,15 +128,15 @@ export async function listLibrary(): Promise<LibraryImage[]> {
 
 /** File d'attente : une seule image traitée à la fois, le serveur n'a qu'un cœur en production. */
 let queue: Promise<unknown> = Promise.resolve();
-function serial<T>(task: () => Promise<T>): Promise<T> {
+export function serial<T>(task: () => Promise<T>): Promise<T> {
 	const run = queue.then(task, task);
 	queue = run.catch(() => {});
 	return run;
 }
 
-const exists = (file: string) => stat(file).then(() => true, () => false);
+export const exists = (file: string) => stat(file).then(() => true, () => false);
 
-function decoder(file: string) {
+export function decoder(file: string) {
 	const isSvg = file.toLowerCase().endsWith('.svg');
 	// Un SVG est rastérisé : ses éventuels scripts disparaissent avec lui.
 	return sharp(file, { animated: !isSvg, density: isSvg ? 300 : undefined, limitInputPixels: 80_000_000 });
@@ -151,7 +153,7 @@ async function render(file: string, target: string, width: number, height: numbe
 	);
 }
 
-async function keyOf(url: string, file: string) {
+export async function keyOf(url: string, file: string) {
 	const info = await stat(file);
 	return createHash('sha1').update(`${url}|${info.size}|${info.mtimeMs}`).digest('hex').slice(0, 20);
 }
