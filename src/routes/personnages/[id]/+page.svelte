@@ -1,6 +1,7 @@
 <script lang="ts">
     import MjPanel from "$lib/components/game/MjPanel.svelte";
     import Showcase from "$lib/components/cards/Showcase.svelte";
+    import CharacterPlaces from "$lib/components/carte/CharacterPlaces.svelte";
     import PatternBackground from "$lib/components/layout/PatternBackground.svelte";
     import ArtistLink from "$lib/components/personnages/ArtistLink.svelte";
     import CensorScreen from "$lib/components/personnages/CensorScreen.svelte";
@@ -88,6 +89,10 @@
 
     {#if data.relations.length > 0}
         <Relations relations={data.relations} name={character.name} />
+    {/if}
+
+    {#if data.places.length > 0}
+        <CharacterPlaces places={data.places} name={character.name} />
     {/if}
 
     {#if data.stats}

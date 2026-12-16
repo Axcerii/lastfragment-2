@@ -209,6 +209,14 @@ export async function thumbnail(url: string): Promise<string | null> {
  * gardé sur le disque est un WebP produit par sharp, jamais le fichier reçu.
  */
 export async function saveCardSource(file: File): Promise<string> {
+	return saveWebpImage(file, SOURCE_FOLDER);
+}
+
+/**
+ * Enregistre une image envoyée, réencodée en WebP (au plus `maxSide` px de côté) dans `folder`,
+ * un sous-dossier fixé par le code. Seuls des pixels ressortent : métadonnées et scripts disparaissent.
+ */
+export async function saveWebpImage(file: File, folder: string, maxSide = 2400): Promise<string> {
 	if (!ACCEPTED_TYPES.has(file.type)) throw new UploadError('Format non pris en charge (jpg, png, webp, gif, svg).');
 	if (file.size > MAX_UPLOAD) throw new UploadError('Image trop lourde (15 Mo maximum).');
 
@@ -222,14 +230,14 @@ export async function saveCardSource(file: File): Promise<string> {
 			.replace(/^-|-$/g, '')
 			.slice(0, 40) || 'image';
 	const filename = `${Date.now()}-${stem}.webp`;
-	const dir = path.join(uploadDir(), SOURCE_FOLDER);
+	const dir = path.join(uploadDir(), folder);
 	await mkdir(dir, { recursive: true });
 
 	try {
 		await serial(() =>
 			sharp(input, { animated: !isSvg, density: isSvg ? 300 : undefined, limitInputPixels: 80_000_000 })
 				.rotate()
-				.resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true })
+				.resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true })
 				.webp({ quality: 90, effort: 4 })
 				.toFile(path.join(dir, filename))
 		);
@@ -237,5 +245,5 @@ export async function saveCardSource(file: File): Promise<string> {
 		throw new UploadError('Ce fichier n’est pas une image lisible.');
 	}
 	cache = null;
-	return `/uploads/${SOURCE_FOLDER}/${filename}`;
+	return `/uploads/${folder}/${filename}`;
 }

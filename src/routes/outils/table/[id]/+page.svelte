@@ -325,6 +325,9 @@
         {/if}
 
         <span class="spacer"></span>
+        <a class="btn btn-small map-link" href="/outils/carte" target="_blank" rel="noopener" title="Ouvrir la carte d'Arthera dans un nouvel onglet">
+            Carte <span aria-hidden="true">↗</span>
+        </a>
         <button class="btn btn-small help" onclick={() => (helpOpen = true)} title="Raccourcis clavier (? ou Ctrl + /)" aria-label="Raccourcis clavier">
             ⌨ <kbd>?</kbd>
         </button>

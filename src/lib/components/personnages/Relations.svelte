@@ -17,7 +17,18 @@
         flags: string[];
     }
 
-    let { relations, name }: { relations: Linked[]; name: string } = $props();
+    let {
+        relations,
+        name,
+        title = "Relations",
+        class: className = "",
+    }: {
+        relations: Linked[];
+        name: string;
+        /** Titre de la rangée (« Personnages » sur la fiche d'un lieu de la carte). */
+        title?: string;
+        class?: string;
+    } = $props();
 
     let track = $state<HTMLElement | null>(null);
     let atStart = $state(true);
@@ -53,15 +64,15 @@
     });
 </script>
 
-<section class="relations" aria-label="Relations de {name}">
+<section class="relations {className}" aria-label="{title} de {name}">
     <header>
         <img src="/personnages/Plume.svg" alt="" class="plume" />
-        <h2>Relations</h2>
+        <h2>{title}</h2>
         <span class="line"></span>
         {#if !(atStart && atEnd)}
             <div class="arrows">
-                <button type="button" onclick={() => slide(-1)} disabled={atStart} aria-label="Relations précédentes">‹</button>
-                <button type="button" onclick={() => slide(1)} disabled={atEnd} aria-label="Relations suivantes">›</button>
+                <button type="button" onclick={() => slide(-1)} disabled={atStart} aria-label="{title} : précédents">‹</button>
+                <button type="button" onclick={() => slide(1)} disabled={atEnd} aria-label="{title} : suivants">›</button>
             </div>
         {/if}
     </header>

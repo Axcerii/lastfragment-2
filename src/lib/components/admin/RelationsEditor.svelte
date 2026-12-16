@@ -10,6 +10,11 @@
         value = [],
         options = [],
         selfId = null,
+        back = true,
+        placeholder = "Sœurs, Mentor, Rivale…",
+        infoLabel = "Sur cette fiche",
+        addLabel = "+ Ajouter une relation",
+        emptyLabel = "Aucune relation.",
     }: {
         name: string;
         value?: RelationRow[] | null;
@@ -17,6 +22,13 @@
         options?: Option[];
         /** Le personnage de la fiche, absent des choix ; `null` pour une création. */
         selfId?: number | null;
+        /** Troisième colonne : le texte affiché sur la fiche du personnage lié. Sans elle (lieux de
+         *  la carte), une ligne n'a que le personnage et son rôle. */
+        back?: boolean;
+        placeholder?: string;
+        infoLabel?: string;
+        addLabel?: string;
+        emptyLabel?: string;
     } = $props();
 
     type Row = { key: number; other: number | ""; info: string; back: string };
@@ -44,17 +56,19 @@
 
 <div class="relations">
     {#if rows.length > 0}
-        <div class="head" aria-hidden="true">
+        <div class="head" class:no-back={!back} aria-hidden="true">
             <span>Personnage lié</span>
-            <span>Sur cette fiche</span>
-            <span>Sur sa fiche, si différent</span>
+            <span>{infoLabel}</span>
+            {#if back}
+                <span>Sur sa fiche, si différent</span>
+            {/if}
             <span></span>
         </div>
     {/if}
 
     {#each rows as row, i (row.key)}
         {@const other = row.other === "" ? null : labelOf.get(row.other)}
-        <div class="row">
+        <div class="row" class:no-back={!back}>
             <select name="{name}_other" bind:value={row.other} required aria-label="Personnage lié n°{i + 1}">
                 <option value="" disabled>Choisir…</option>
                 {#each choices as o (o.value)}
@@ -67,24 +81,26 @@
                 bind:value={row.info}
                 required
                 maxlength={MAX_RELATION_TEXT}
-                placeholder="Sœurs, Mentor, Rivale…"
-                aria-label="Relation affichée sur cette fiche, ligne {i + 1}"
+                {placeholder}
+                aria-label="{infoLabel}, ligne {i + 1}"
             />
-            <input
-                type="text"
-                name="{name}_back"
-                bind:value={row.back}
-                maxlength={MAX_RELATION_TEXT}
-                placeholder={other ? `Chez ${other} : le même` : "Le même"}
-                aria-label="Relation affichée sur la fiche du personnage lié, ligne {i + 1}"
-            />
-            <button type="button" class="btn btn-small remove" onclick={() => remove(row.key)} aria-label="Retirer la relation, ligne {i + 1}">✕</button>
+            {#if back}
+                <input
+                    type="text"
+                    name="{name}_back"
+                    bind:value={row.back}
+                    maxlength={MAX_RELATION_TEXT}
+                    placeholder={other ? `Chez ${other} : le même` : "Le même"}
+                    aria-label="Relation affichée sur la fiche du personnage lié, ligne {i + 1}"
+                />
+            {/if}
+            <button type="button" class="btn btn-small remove" onclick={() => remove(row.key)} aria-label="Retirer la ligne {i + 1}">✕</button>
         </div>
     {:else}
-        <p class="muted empty">Aucune relation.</p>
+        <p class="muted empty">{emptyLabel}</p>
     {/each}
 
-    <button type="button" class="btn btn-small add" onclick={add}>+ Ajouter une relation</button>
+    <button type="button" class="btn btn-small add" onclick={add}>{addLabel}</button>
 </div>
 
 <style>
@@ -100,6 +116,11 @@
         grid-template-columns: minmax(9rem, 1fr) minmax(9rem, 1.3fr) minmax(9rem, 1.3fr) auto;
         gap: 0.5rem;
         align-items: center;
+    }
+
+    .head.no-back,
+    .row.no-back {
+        grid-template-columns: minmax(7rem, 1fr) minmax(7rem, 1fr) auto;
     }
 
     .head span {
@@ -130,7 +151,8 @@
             display: none;
         }
 
-        .row {
+        .row,
+        .row.no-back {
             grid-template-columns: 1fr auto;
             padding-bottom: 0.6rem;
             border-bottom: 1px solid var(--border);

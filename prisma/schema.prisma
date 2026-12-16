@@ -155,8 +155,9 @@ model Character {
   passives        Passive[]
   characterSkills CharacterSkill[]
   dleDays         DleDay[]
-  relationsFrom   Relation[]       @relation("RelationFrom")
-  relationsTo     Relation[]       @relation("RelationTo")
+  relationsFrom   Relation[]          @relation("RelationFrom")
+  relationsTo     Relation[]          @relation("RelationTo")
+  mapPlaces       MapPlaceCharacter[]
 
   @@map("characters")
 }
@@ -1151,4 +1152,92 @@ model ExpeditionCard {
 
   @@index([expeditionId])
   @@map("expedition_cards")
+}
+
+// Carte d'Arthera (/outils/carte). Un lieu est un pays (zone tirée du dessin de la carte, une ligne
+// par zone, créée par le site), un territoire (polygone tracé par le MJ, rogné par la côte de son
+// pays) ou un jeton (capitale, ville, village, point d'intérêt). Coordonnées en pixels du dessin
+// de la carte (3200 × 1800).
+model MapPlace {
+  id          Int      @id @default(autoincrement())
+  // "pays", "territoire", "capitale", "ville", "village", "interet"
+  kind        String   @db.VarChar(16)
+  // Pays : identifiant de sa zone sur le dessin (« augeaime ») ; vide pour les autres lieux
+  zone        String?  @unique @db.VarChar(32)
+  // Zone du pays où se trouve le lieu, calculée à l'enregistrement : un pays fermé cache ses lieux
+  country     String?  @db.VarChar(32)
+  name        String   @db.VarChar(255)
+  // Nom tel qu'il s'écrit en Artrish ; vide : le nom lui-même
+  signature   String?  @db.VarChar(255)
+  description String   @db.Text
+  x           Float    @default(0)
+  y           Float    @default(0)
+  // Territoire : { points, label, column } (sommets du polygone, place du nom et de la colonne en Artrish)
+  shape       Json?
+  // Teinte de la zone (pays, territoire), « #rrggbb »
+  color       String?  @db.VarChar(16)
+  // Lieu visible des joueurs ; pour un pays : ouvert aux joueurs (fermé, il reste voilé avec tous ses lieux)
+  visible     Boolean  @default(true)
+  // Illustration facultative (WebP réencodé par le site), montrée petite sous le texte de la fiche
+  image       String?  @db.VarChar(255)
+  // Couleur du symbole (jeton, nom en Artrish d'une zone, emblème d'un pays) : une couleur de dragon, « #rrggbb »
+  ink         String?  @db.VarChar(16)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  characters MapPlaceCharacter[]
+
+  @@index([country])
+  @@map("map_places")
+}
+
+// Chemin de la carte d'Arthera, tracé par le MJ : route, chemin, voie maritime ou fluviale. Les
+// chemins qui partagent un sommet (ou qui partent d'un même lieu) se rejoignent : la page calcule
+// les trajets d'un lieu à l'autre et leur durée pour chaque mode de transport.
+model MapRoute {
+  id          Int      @id @default(autoincrement())
+  // Nom facultatif (« Route royale »)
+  name        String   @default("") @db.VarChar(255)
+  // "route", "chemin", "mer", "fleuve"
+  kind        String   @db.VarChar(16)
+  // Sommets du tracé, [[x, y], …], en pixels du dessin
+  points      Json
+  // Allure : 1 normale, moins pour un passage difficile (0,5 : deux fois plus lent)
+  pace        Float    @default(1) @db.Double
+  // Note montrée avec le chemin (« Brigands signalés », « Col fermé l'hiver »)
+  description String   @db.Text
+  // Zones des pays traversés, calculées à l'enregistrement (« augeaime,saxifra ») : un pays fermé cache le chemin
+  countries   String   @default("") @db.VarChar(255)
+  visible     Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("map_routes")
+}
+
+// Réglages des trajets de la carte (ligne unique, id 1) : échelle du dessin et modes de transport
+// avec leur vitesse (TravelSettings, lib/carte/trajets.ts).
+model MapSettings {
+  id        Int      @id
+  config    Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("map_settings")
+}
+
+// Personnage lié à un lieu, avec son rôle (« Maire », « Protecteur », « Criminelle », « Habitant »…).
+model MapPlaceCharacter {
+  id          Int    @id @default(autoincrement())
+  placeId     Int    @map("place_id")
+  characterId Int    @map("character_id")
+  info        String @db.VarChar(255)
+
+  // Relations
+  place     MapPlace  @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([placeId, characterId])
+  @@index([characterId])
+  @@map("map_place_characters")
 }

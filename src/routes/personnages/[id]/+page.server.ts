@@ -5,6 +5,7 @@ import { requireAdmin } from '$lib/server/auth';
 import { censor } from '$lib/server/characters';
 import { prisma } from '$lib/server/prisma';
 import { relationsOf } from '$lib/server/relations';
+import { placesOfCharacter } from '$lib/server/carte';
 import { showcaseOf } from '$lib/server/cards/collection';
 import { cardsVisibleTo } from '$lib/server/cards/settings';
 import { readFlag, readStats, saveStats } from '$lib/server/stats';
@@ -37,6 +38,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	return {
 		showcases,
 		relations: await relationsOf(fiche, isAdmin),
+		// Lieux de la carte où ce personnage a un rôle (rien sur une fiche censurée, pour un joueur).
+		places: fiche.censored && !isAdmin ? [] : await placesOfCharacter(fiche.id, isAdmin),
 		character: censor(fiche, isAdmin),
 		// Les stats ne partent vers le navigateur que pour le MJ.
 		stats: isAdmin ? toStatBlock(statistics) : null
