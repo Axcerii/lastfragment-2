@@ -72,6 +72,7 @@ export function dragonVars(dragon: string): string {
 export const RACE_LABELS: Record<string, string> = {
 	Humain: 'Humain',
 	Geant: 'Géant',
+	DemiGeant: 'Demi-géant',
 	Eternelle: 'Éternelle',
 	Inconnu: 'Inconnu',
 	Dragon: 'Dragon',

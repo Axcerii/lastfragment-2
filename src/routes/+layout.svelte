@@ -22,6 +22,9 @@
 	// personnages) : sur ordinateur, le pied de page les ferait déborder et toute la page défilerait
 	// en plus du cadre. Sur téléphone, elles défilent normalement et gardent le lien vers les CGU.
 	let ownScroll = $derived(page.route.id === "/personnages");
+
+	// La carte d'Arthera occupe tout l'écran sous l'en-tête : pas de pied de page.
+	let fullMap = $derived(page.route.id === "/outils/carte");
 </script>
 
 <svelte:head>
@@ -34,7 +37,7 @@
 
 {@render children?.()}
 
-{#if !bare}
+{#if !bare && !fullMap}
 	<footer class:own-scroll={ownScroll}>
 		<a href="/cgu">Conditions générales d'utilisation</a>
 	</footer>

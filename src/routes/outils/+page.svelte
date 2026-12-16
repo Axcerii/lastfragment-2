@@ -16,6 +16,12 @@
             dragon: "Chronos",
         },
         {
+            href: "/outils/carte",
+            title: "Carte d'Arthera",
+            text: "Parcours le monde : pays, territoires, villes et lieux d'intérêt, avec leurs récits et les personnages qui y vivent.",
+            dragon: "Goliath",
+        },
+        {
             href: "/outils/createur",
             title: "Créateur de personnage",
             text: "Génère des stats à la puissance voulue, imagine un personnage ou un monstre, et propose-le au MJ.",
