@@ -91,14 +91,14 @@
     // ---------- Trajet ----------
 
     let trip = $state<TripState | null>(null);
-    let network = $derived(buildNetwork(shownRoutes, shown));
+    let network = $derived(buildNetwork(shownRoutes, shown, data.travel));
     let tripResults = $derived.by(() => {
         if (!trip || trip.from === null || trip.to === null || trip.from === trip.to) return [];
         const { from, to } = trip;
         const lands = data.travel.modes.filter((m) => m.on === "terre");
         const waters = data.travel.modes.filter((m) => m.on === "eau");
         const water = waters.find((m) => m.id === trip?.water) ?? waters[0] ?? null;
-        return (lands.length ? lands : [null]).map((mode) => ({ mode, trip: planTrip(network, data.travel, from, to, mode, water) }));
+        return (lands.length ? lands : [null]).map((mode) => ({ mode, trip: planTrip(network, from, to, mode, water) }));
     });
     let tripChosen = $derived(tripResults.find((r) => r.trip && r.mode?.id === trip?.mode) ?? tripResults.find((r) => r.trip) ?? null);
     let tripOverlay = $derived(
@@ -819,6 +819,7 @@
                             {draft}
                             places={data.places}
                             routes={data.routes}
+                            settings={data.travel}
                             {busy}
                             {error}
                             onSubmit={saveRoute}

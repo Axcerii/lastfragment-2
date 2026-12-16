@@ -172,22 +172,29 @@
                                         : ""}
                                 </small>
                             </span>
-                            <span class="leg-time">{formatKm(leg.km)} · {formatDays(leg.days)}</span>
+                            <span class="leg-time">{leg.estimated ? "≈ " : ""}{formatKm(leg.km)} · {formatDays(leg.days)}</span>
                         </li>
                     {/each}
                 </ol>
             {/if}
         {/if}
 
-        {#if crow !== null}
+        <!-- Les longueurs des chemins sont choisies par le MJ ; le vol d'oiseau, lui, vient de l'échelle
+             de la carte : il ne sert que s'il n'y a pas de chemin, ou pour ceux qui volent. -->
+        {#if crow !== null && (!found || airModes.length > 0)}
             <p class="crow">
-                À vol d'oiseau : <strong>{formatKm(crow)}</strong>
+                À vol d'oiseau, d'après l'échelle de la carte : <strong>≈ {formatKm(crow)}</strong>
                 {#each airModes as m (m.id)}
                     <span class="air">· {m.name} : {formatDays(crow / m.speed)}</span>
                 {/each}
             </p>
         {/if}
-        <p class="muted note">Durées estimées en journées de voyage ordinaires.</p>
+        {#if chosen?.trip?.estimated}
+            <p class="muted note">
+                ≈ : longueur de chemin pas encore fixée par le MJ, estimée d'après l'échelle de la carte.
+            </p>
+        {/if}
+        <p class="muted note">Durées en journées de voyage ordinaires.</p>
     {/if}
 
     {#if isAdmin && onSaveSettings}
