@@ -1,0 +1,21 @@
+-- Races des personnages : « Demi-géant » ajoutée, et « Ange » assurée.
+--
+-- La colonne `characters.race` est une liste fermée (ENUM) : une race absente de la liste ne peut
+-- pas être enregistrée, même si l'Espace MJ la propose. Cette migration écrit la liste complète :
+-- elle ajoute « Demi-géant » à la fin, et « Ange » si une base ancienne ne l'avait pas encore.
+--
+-- Migration sans perte : les races existantes gardent leur nom et leur ordre, aucune fiche ne
+-- change. Ajouter des valeurs à la fin d'un ENUM ne réécrit pas la table.
+--
+-- Trois façons de l'appliquer (une seule suffit) :
+--   1. Redéployer : le service Docker `migrate` lance `prisma db push`, qui fait exactement ce
+--      changement (il refuse de lui-même tout changement qui perdrait des données).
+--   2. Sur une base locale (DATABASE_URL du .env) : `npx prisma db push`, même garantie.
+--   3. À la main, après une sauvegarde : exécuter ce fichier avec un compte MySQL qui a le droit
+--      ALTER. Le relancer ne fait rien de plus (la liste est déjà la bonne).
+--
+-- Pour vérifier avant ou après :
+--   SHOW COLUMNS FROM `characters` LIKE 'race';
+
+-- AlterTable
+ALTER TABLE `characters` MODIFY `race` ENUM('Humain', 'Géant', 'Éternelle', 'Inconnu', 'Dragon', 'Ange', 'Demi-géant') NOT NULL;

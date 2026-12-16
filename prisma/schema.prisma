@@ -17,6 +17,8 @@ enum Race {
   Inconnu
   Dragon
   Ange
+  // Ajoutée à la fin de la liste : MySQL l'ajoute sans réécrire la table
+  DemiGeant @map("Demi-géant")
 }
 
 enum Country {
