@@ -1205,6 +1205,8 @@ model MapRoute {
   points      Json
   // Allure : 1 normale, moins pour un passage difficile (0,5 : deux fois plus lent)
   pace        Float    @default(1) @db.Double
+  // Longueur du chemin en km, saisie par le MJ ; vide : estimée d'après l'échelle de la carte
+  km          Float?   @db.Double
   // Note montrée avec le chemin (« Brigands signalés », « Col fermé l'hiver »)
   description String   @db.Text
   // Zones des pays traversés, calculées à l'enregistrement (« augeaime,saxifra ») : un pays fermé cache le chemin

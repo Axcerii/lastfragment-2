@@ -4,8 +4,9 @@
 // partagent un sommet se rejoignent, et un lieu posé au bout d'un chemin (ou tout près d'un de ses
 // sommets) en fait partie : l'ensemble forme un réseau. Un trajet d'un lieu à un autre est le plus
 // rapide dans ce réseau pour un mode de transport : la terre se fait au pas du mode choisi (à
-// pied, à cheval…), l'eau à celui du bateau. La durée vient de la longueur du tracé (échelle de la
-// carte), de la vitesse du mode et de l'allure du chemin (un col de montagne ralentit).
+// pied, à cheval…), l'eau à celui du bateau. La durée vient de la longueur du chemin, que le MJ
+// saisit lui-même (l'échelle de la carte ne sert qu'à la lui suggérer, ou à remplacer une longueur
+// pas encore saisie), de la vitesse du mode et de l'allure du chemin (un col de montagne ralentit).
 import { isPointKind } from './kinds';
 import type { MapPlaceView } from './types';
 import { MAP_WIDTH, type Point } from './zones';
@@ -70,6 +71,8 @@ export interface MapRouteView {
 	kind: RouteKind;
 	points: Point[];
 	pace: number;
+	/** Longueur en km saisie par le MJ ; `null` : pas encore saisie (estimée d'après l'échelle). */
+	km: number | null;
 	description: string;
 	/** Zones des pays traversés. */
 	countries: string[];
@@ -168,6 +171,20 @@ export function modeId(name: string): string {
 
 export const kmPerPx = (settings: TravelSettings) => settings.widthKm / MAP_WIDTH;
 
+/** Bornes de la longueur d'un chemin saisie par le MJ (km). */
+export const MIN_ROUTE_KM = 0.1;
+export const MAX_ROUTE_KM = 100_000;
+
+/** Longueur d'un tracé d'après l'échelle de la carte : le conseil proposé au MJ, pas une règle. */
+export function estimateKm(points: Point[], settings: TravelSettings): number {
+	return polylineLength(points) * kmPerPx(settings);
+}
+
+/** Longueur d'un chemin : celle saisie par le MJ, sinon l'estimation. */
+export function routeKm(route: MapRouteView, settings: TravelSettings): number {
+	return route.km ?? estimateKm(route.points, settings);
+}
+
 // ---------- Réseau ----------
 
 /** Distance (px du dessin) sous laquelle un lieu est relié au sommet de chemin le plus proche. */
@@ -177,7 +194,8 @@ const keyOf = (p: Point) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
 
 interface Edge {
 	to: string;
-	px: number;
+	/** Part de la longueur du chemin qui revient à ce tronçon (au prorata de son tracé). */
+	km: number;
 	route: MapRouteView;
 	/** Tronçon parcouru, dans le sens du trajet. */
 	from: Point;
@@ -197,7 +215,7 @@ export function polylineLength(points: Point[]): number {
 	return n;
 }
 
-export function buildNetwork(routes: MapRouteView[], places: MapPlaceView[]): Network {
+export function buildNetwork(routes: MapRouteView[], places: MapPlaceView[], settings: TravelSettings): Network {
 	const nodes = new Map<string, Point>();
 	const edges = new Map<string, Edge[]>();
 	const add = (a: string, edge: Edge) => {
@@ -206,6 +224,11 @@ export function buildNetwork(routes: MapRouteView[], places: MapPlaceView[]): Ne
 		else edges.set(a, [edge]);
 	};
 	for (const route of routes) {
+		// La longueur du chemin se répartit entre ses tronçons au prorata de leur tracé : un trajet
+		// qui n'en prend qu'une partie (un carrefour au milieu) n'en compte que sa part.
+		const total = polylineLength(route.points);
+		const km = routeKm(route, settings);
+		const segments = route.points.length - 1;
 		for (let i = 1; i < route.points.length; i++) {
 			const p = route.points[i - 1];
 			const q = route.points[i];
@@ -214,9 +237,9 @@ export function buildNetwork(routes: MapRouteView[], places: MapPlaceView[]): Ne
 			if (a === b) continue;
 			nodes.set(a, p);
 			nodes.set(b, q);
-			const px = Math.hypot(q[0] - p[0], q[1] - p[1]);
-			add(a, { to: b, px, route, from: p, end: q });
-			add(b, { to: a, px, route, from: q, end: p });
+			const share = total > 0 ? (km * Math.hypot(q[0] - p[0], q[1] - p[1])) / total : km / segments;
+			add(a, { to: b, km: share, route, from: p, end: q });
+			add(b, { to: a, km: share, route, from: q, end: p });
 		}
 	}
 
@@ -259,6 +282,8 @@ export interface Leg {
 	km: number;
 	days: number;
 	points: Point[];
+	/** Longueur pas encore saisie par le MJ : estimée d'après l'échelle. */
+	estimated: boolean;
 }
 
 export interface Trip {
@@ -267,6 +292,8 @@ export interface Trip {
 	/** Kilomètres et jours passés par la terre et sur l'eau. */
 	split: Record<'terre' | 'eau', { km: number; days: number }>;
 	legs: Leg[];
+	/** Une étape au moins suit un chemin dont la longueur n'est pas encore saisie. */
+	estimated: boolean;
 }
 
 /** File de priorité minimale (tas binaire), pour Dijkstra. */
@@ -314,7 +341,6 @@ class Heap {
  */
 export function planTrip(
 	network: Network,
-	settings: TravelSettings,
 	fromPlace: number,
 	toPlace: number,
 	land: TravelMode | null,
@@ -323,7 +349,6 @@ export function planTrip(
 	const start = network.placeNodes.get(fromPlace);
 	const goal = network.placeNodes.get(toPlace);
 	if (!start || !goal) return null;
-	const scale = kmPerPx(settings);
 	const speedOf = (edge: Edge) => {
 		const mode = ROUTE_MEDIUM[edge.route.kind] === 'terre' ? land : water;
 		return mode ? mode.speed * edge.route.pace : 0;
@@ -342,7 +367,7 @@ export function planTrip(
 		for (const edge of network.edges.get(key) ?? []) {
 			const speed = speedOf(edge);
 			if (speed <= 0) continue;
-			const next = cost + (edge.px * scale) / speed;
+			const next = cost + edge.km / speed;
 			if (next < (best.get(edge.to) ?? Infinity)) {
 				best.set(edge.to, next);
 				via.set(edge.to, edge);
@@ -362,7 +387,7 @@ export function planTrip(
 	const legs: Leg[] = [];
 	const split = { terre: { km: 0, days: 0 }, eau: { km: 0, days: 0 } };
 	for (const edge of path) {
-		const km = edge.px * scale;
+		const km = edge.km;
 		const days = km / speedOf(edge);
 		const medium = ROUTE_MEDIUM[edge.route.kind];
 		split[medium].km += km;
@@ -372,13 +397,14 @@ export function planTrip(
 			last.km += km;
 			last.days += days;
 			last.points.push(edge.end);
-		} else legs.push({ route: edge.route, medium, km, days, points: [edge.from, edge.end] });
+		} else legs.push({ route: edge.route, medium, km, days, points: [edge.from, edge.end], estimated: edge.route.km === null });
 	}
 	return {
 		km: split.terre.km + split.eau.km,
 		days: split.terre.days + split.eau.days,
 		split,
-		legs
+		legs,
+		estimated: legs.some((l) => l.estimated)
 	};
 }
 

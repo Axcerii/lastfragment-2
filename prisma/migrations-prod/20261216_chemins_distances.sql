@@ -1,0 +1,22 @@
+-- Carte d'Arthera : la longueur de chaque chemin, saisie par le MJ.
+-- À appliquer après 20261215_carte_trajets.sql.
+--
+-- - `map_routes.km` : longueur du chemin en kilomètres, choisie par le MJ dans la fiche du chemin.
+--   Les durées des trajets en découlent. Vide (chemins déjà tracés) : la carte l'estime d'après
+--   son échelle, en attendant que le MJ la fixe.
+--
+-- Migration sans perte : une colonne facultative ajoutée, vide pour les chemins existants.
+--
+-- Trois façons de l'appliquer (une seule suffit) :
+--   1. Redéployer : le service Docker `migrate` lance `prisma db push`, qui fait exactement ce
+--      changement (il refuse de lui-même tout changement qui perdrait des données).
+--   2. Sur une base locale (DATABASE_URL du .env) : `npx prisma db push`, même garantie.
+--   3. À la main, après une sauvegarde : exécuter ce fichier avec un compte MySQL qui a le droit
+--      ALTER. Ne pas le relancer une seconde fois (MySQL refuserait d'ajouter une colonne déjà
+--      présente, sans rien casser).
+--
+-- Pour vérifier avant ou après :
+--   SHOW COLUMNS FROM `map_routes` LIKE 'km';
+
+-- AlterTable
+ALTER TABLE `map_routes` ADD COLUMN `km` DOUBLE NULL;

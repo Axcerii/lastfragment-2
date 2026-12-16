@@ -268,12 +268,14 @@ describe('saisies trafiquées : refusées (400), rien n’est modifié', () => {
 
 	it('chemins : type, allure, tracé et note vérifiés', async () => {
 		const points = '[[10,10],[20,20]]';
-		await refused('route', { kind: 'tunnel', pace: '1', points });
-		await refused('route', { kind: 'route', pace: '2', points });
-		await refused('route', { kind: 'route', pace: '1', points: '[[10,10]]' });
-		await refused('route', { kind: 'route', pace: '1', points: JSON.stringify(Array.from({ length: 401 }, (_, i) => [i, i])) });
-		await refused('route', { kind: 'route', pace: '1', points: '{"x":1}' });
-		await refused('route', { kind: 'route', pace: '1', points, description: 'x'.repeat(2001) });
+		await refused('route', { kind: 'route', pace: '1', points });
+		for (const km of ['', 'abc', '0', '-5', '100001', 'Infinity', '1e9']) await refused('route', { kind: 'route', pace: '1', points, km });
+		await refused('route', { kind: 'tunnel', pace: '1', points, km: '10' });
+		await refused('route', { kind: 'route', km: '10', pace: '2', points });
+		await refused('route', { kind: 'route', km: '10', pace: '1', points: '[[10,10]]' });
+		await refused('route', { kind: 'route', km: '10', pace: '1', points: JSON.stringify(Array.from({ length: 401 }, (_, i) => [i, i])) });
+		await refused('route', { kind: 'route', km: '10', pace: '1', points: '{"x":1}' });
+		await refused('route', { kind: 'route', km: '10', pace: '1', points, description: 'x'.repeat(2001) });
 	});
 
 	it('réglages des trajets vérifiés', async () => {
@@ -315,10 +317,17 @@ describe('enregistrements du MJ', () => {
 
 	it('un jeton déplacé emmène les bouts de chemin posés sur lui', async () => {
 		const town = place({ kind: 'ville', name: 'Rosebourg', country: 'augeaime', x: 1650, y: 1100 });
-		await call('route', { kind: 'route', pace: '1', visible: 'on', points: '[[1650,1100],[1700,1150]]' });
+		await call('route', { kind: 'route', km: '25', pace: '1', visible: 'on', points: '[[1650,1100],[1700,1150]]' });
 		await call('move', { id: String(town.id), x: '1660.04', y: '1104.96' });
 		expect(db.routes[0].points[0]).toEqual([1660, 1105]);
 		expect(db.routes[0].points[1]).toEqual([1700, 1150]);
+		// La longueur saisie ne bouge pas avec le tracé : c'est le MJ qui la choisit.
+		expect(db.routes[0].km).toBe(25);
+	});
+
+	it('garde la longueur saisie (virgule acceptée), au dixième de km', async () => {
+		await call('route', { kind: 'route', km: ' 42,57 ', pace: '1', points: '[[10,10],[20,20]]' });
+		expect(db.routes[0].km).toBe(42.6);
 	});
 
 	it('supprimer un lieu supprime ses liens et son illustration', async () => {

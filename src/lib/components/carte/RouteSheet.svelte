@@ -4,12 +4,11 @@
     import {
         formatDays,
         formatKm,
-        kmPerPx,
         paceLabel,
-        polylineLength,
         ROUTE_LABELS,
         ROUTE_MEDIUM,
         routeEnds,
+        routeKm,
         type MapRouteView,
         type Network,
         type TravelSettings,
@@ -39,7 +38,8 @@
         onToggleVisible?: () => void;
     } = $props();
 
-    let km = $derived(polylineLength(route.points) * kmPerPx(settings));
+    /** La longueur choisie par le MJ (estimée d'après l'échelle tant qu'il ne l'a pas fixée). */
+    let km = $derived(routeKm(route, settings));
     let modes = $derived(settings.modes.filter((m) => m.on === ROUTE_MEDIUM[route.kind]));
     let ends = $derived.by(() => {
         const { start, end } = routeEnds(network, route);
@@ -59,6 +59,9 @@
         <h2>{route.name || ROUTE_LABELS[route.kind]}</h2>
         {#if isAdmin && !route.visible}
             <p class="mj-note">Caché aux joueurs.</p>
+        {/if}
+        {#if isAdmin && route.km === null}
+            <p class="mj-note">Longueur pas encore choisie : estimée d'après l'échelle. Fixe-la dans « Modifier ».</p>
         {/if}
     </header>
 
@@ -82,7 +85,7 @@
     <dl class="times">
         <div>
             <dt>Longueur</dt>
-            <dd>{formatKm(km)}</dd>
+            <dd>{route.km === null ? "≈ " : ""}{formatKm(km)}</dd>
         </div>
         {#each modes as m (m.id)}
             <div>

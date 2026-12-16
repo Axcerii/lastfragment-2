@@ -16,8 +16,10 @@ import {
 	isRouteKind,
 	MAX_MODE_NAME,
 	MAX_MODES,
+	MAX_ROUTE_KM,
 	MAX_ROUTE_NOTE,
 	MAX_ROUTE_POINTS,
+	MIN_ROUTE_KM,
 	MAX_SPEED,
 	MAX_WIDTH_KM,
 	MIN_WIDTH_KM,
@@ -467,6 +469,7 @@ export async function mapRoutesFor(isAdmin: boolean): Promise<MapRouteView[]> {
 			kind: row.kind,
 			points,
 			pace: row.pace,
+			km: row.km,
 			description: row.description,
 			countries: row.countries ? row.countries.split(',') : [],
 			visible: row.visible
@@ -497,11 +500,13 @@ export async function saveRoute(form: FormData): Promise<number> {
 	const pace = Number(form.get('pace') ?? 1);
 	if (!isPace(pace)) throw new PlaceError('Allure inconnue.');
 	const points = readRoutePoints(form.get('points'));
+	const km = readRouteKm(form.get('km'));
 	const data = {
 		kind: kind as RouteKind,
 		name,
 		description,
 		pace,
+		km,
 		points: points as object,
 		countries: routeCountries(points).join(','),
 		visible: form.get('visible') === 'on'
@@ -510,6 +515,19 @@ export async function saveRoute(form: FormData): Promise<number> {
 		? await prisma.mapRoute.update({ where: { id: existing.id }, data })
 		: await prisma.mapRoute.create({ data });
 	return route.id;
+}
+
+/**
+ * Longueur d'un chemin, saisie par le MJ : obligatoire, en km (virgule acceptée). C'est elle qui
+ * fait les durées des trajets ; l'estimation d'après l'échelle n'est qu'un conseil dans la fiche.
+ */
+export function readRouteKm(raw: FormDataEntryValue | null): number {
+	const text = typeof raw === 'string' ? raw.trim().replace(/\s/g, '').replace(',', '.') : '';
+	if (!text) throw new PlaceError('Indiquez la longueur du chemin, en km.');
+	const km = Number(text);
+	if (!Number.isFinite(km) || km < MIN_ROUTE_KM || km > MAX_ROUTE_KM)
+		throw new PlaceError(`Longueur du chemin : entre ${String(MIN_ROUTE_KM).replace('.', ',')} et ${MAX_ROUTE_KM.toLocaleString('fr-FR')} km.`);
+	return Math.round(km * 10) / 10;
 }
 
 export async function setRouteVisible(id: number, visible: boolean): Promise<void> {

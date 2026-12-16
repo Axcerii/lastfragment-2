@@ -35,12 +35,13 @@ const place = (id: number, x: number, y: number): MapPlaceView => ({
 	links: []
 });
 
-const route = (id: number, kind: MapRouteView['kind'], points: Point[], pace = 1): MapRouteView => ({
+const route = (id: number, kind: MapRouteView['kind'], points: Point[], pace = 1, km: number | null = null): MapRouteView => ({
 	id,
 	name: '',
 	kind,
 	points,
 	pace,
+	km,
 	description: '',
 	countries: [],
 	visible: true
@@ -79,7 +80,7 @@ const routes = [
 		0.5
 	)
 ];
-const network = buildNetwork(routes, places);
+const network = buildNetwork(routes, places, settings);
 
 describe('buildNetwork', () => {
 	it('relie chaque lieu au sommet de chemin tout proche', () => {
@@ -95,7 +96,7 @@ describe('buildNetwork', () => {
 
 describe('planTrip', () => {
 	it('prend le plus rapide, la terre au pas du mode choisi et l’eau en bateau', () => {
-		const trip = planTrip(network, settings, 1, 3, pied, bateau)!;
+		const trip = planTrip(network, 1, 3, pied, bateau)!;
 		expect(trip.legs.map((l) => l.route.id)).toEqual([10, 11]);
 		expect(trip.km).toBeCloseTo(200);
 		expect(trip.split.terre.days).toBeCloseTo(100 / 30);
@@ -104,7 +105,7 @@ describe('planTrip', () => {
 	});
 
 	it('sans bateau, reste à terre et tient compte de l’allure', () => {
-		const trip = planTrip(network, settings, 1, 3, cheval, null)!;
+		const trip = planTrip(network, 1, 3, cheval, null)!;
 		expect(trip.legs).toHaveLength(1);
 		expect(trip.legs[0].route.id).toBe(12);
 		expect(trip.legs[0].points).toEqual([
@@ -115,15 +116,37 @@ describe('planTrip', () => {
 		expect(trip.days).toBeCloseTo(200 / (60 * 0.5));
 	});
 
-	it('suit l’échelle de la carte', () => {
+	it('sans longueur saisie, l’estime d’après l’échelle de la carte (et le signale)', () => {
 		const twice = { ...settings, widthKm: MAP_WIDTH * 2 };
-		expect(planTrip(network, twice, 1, 2, pied, null)!.km).toBeCloseTo(200);
+		const trip = planTrip(buildNetwork(routes, places, twice), 1, 2, pied, null)!;
+		expect(trip.km).toBeCloseTo(200);
+		expect(trip.estimated).toBe(true);
+	});
+
+	it('suit la longueur saisie par le MJ, pas le tracé', () => {
+		// La route A → B fait 100 px, mais le MJ dit 45 km : 1 jour et demi à pied.
+		const manual = buildNetwork([route(10, 'route', [[0, 0], [100, 0]], 1, 45)], places, settings);
+		const trip = planTrip(manual, 1, 2, pied, null)!;
+		expect(trip.km).toBeCloseTo(45);
+		expect(trip.days).toBeCloseTo(1.5);
+		expect(trip.estimated).toBe(false);
+		expect(trip.legs[0].estimated).toBe(false);
+	});
+
+	it('répartit la longueur saisie entre les tronçons, au prorata du tracé', () => {
+		// Chemin de 300 px saisi à 90 km, coupé par un carrefour à 100 px du départ : 30 km jusqu'à lui.
+		const long = route(20, 'route', [[0, 0], [100, 0], [300, 0]], 1, 90);
+		const towns = [place(1, 0, 0), place(2, 100, 0), place(3, 300, 0)];
+		const net = buildNetwork([long, route(21, 'route', [[100, 0], [100, 50]], 1, 7)], towns, settings);
+		expect(planTrip(net, 1, 2, pied, null)!.km).toBeCloseTo(30);
+		expect(planTrip(net, 2, 3, pied, null)!.km).toBeCloseTo(60);
+		expect(planTrip(net, 1, 3, pied, null)!.km).toBeCloseTo(90);
 	});
 
 	it('renvoie null sans chemin', () => {
-		expect(planTrip(network, settings, 1, 5, pied, bateau)).toBeNull();
-		expect(planTrip(network, settings, 2, 3, pied, null)).not.toBeNull(); // par le chemin, à rebours
-		expect(planTrip(buildNetwork([routes[1]], places), settings, 2, 3, pied, null)).toBeNull();
+		expect(planTrip(network, 1, 5, pied, bateau)).toBeNull();
+		expect(planTrip(network, 2, 3, pied, null)).not.toBeNull(); // par le chemin, à rebours
+		expect(planTrip(buildNetwork([routes[1]], places, settings), 2, 3, pied, null)).toBeNull();
 	});
 });
 
