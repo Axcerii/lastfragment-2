@@ -57,13 +57,19 @@
         const hidden = places
             .filter((p) => isPointKind(p.kind) && (!p.visible || (p.country && !open.has(p.country))))
             .map((p) => [p.x, p.y] as Point);
-        return routes.filter((r) => routeSeenByPlayers(r, open, hidden));
+        return routes.filter((r) => routeSeenByPlayers(r, hidden));
     }
 
     let preview = $state(false);
     let playerView = $derived(!isAdmin || preview);
     let shown = $derived(isAdmin && preview ? asPlayer(data.places) : data.places);
     let shownRoutes = $derived(isAdmin && preview ? routesAsPlayer(data.routes, data.places) : data.routes);
+    /** Pour le MJ : chemins montrés que les joueurs ne voient pas, parce qu'ils passent par un lieu caché. */
+    let blockedRoutes = $derived.by(() => {
+        if (!isAdmin) return new Set<number>();
+        const seen = new Set(routesAsPlayer(data.routes, data.places).map((r) => r.id));
+        return new Set(data.routes.filter((r) => r.visible && !seen.has(r.id)).map((r) => r.id));
+    });
     /** Lieux où commence ou finit un trajet : les jetons. */
     let tripPlaces = $derived(shown.filter((p) => isPointKind(p.kind)).sort((a, b) => a.name.localeCompare(b.name, "fr")));
 
@@ -769,7 +775,7 @@
         {/if}
     </div>
 
-    {#if scale}
+    {#if scale && !playerView}
         <div class="hud scale" aria-hidden="true">
             <span class="bar" style="width: {scale.px}px"></span>
             <span>{formatKm(scale.km)}</span>
@@ -847,6 +853,7 @@
                         {network}
                         settings={data.travel}
                         isAdmin={isAdmin && !preview}
+                        blocked={blockedRoutes.has(selectedRoute.id)}
                         {busy}
                         onSelectPlace={(id) => select(id, true)}
                         onEdit={editRoute}

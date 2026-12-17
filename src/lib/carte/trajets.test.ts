@@ -151,12 +151,15 @@ describe('planTrip', () => {
 });
 
 describe('routeSeenByPlayers', () => {
-	const open = new Set(['augeaime']);
-	it('cache un chemin caché, qui traverse un pays fermé ou qui mène à un lieu caché', () => {
-		expect(routeSeenByPlayers({ ...routes[0], countries: ['augeaime'] }, open, [])).toBe(true);
-		expect(routeSeenByPlayers({ ...routes[0], visible: false }, open, [])).toBe(false);
-		expect(routeSeenByPlayers({ ...routes[0], countries: ['augeaime', 'vulcain'] }, open, [])).toBe(false);
-		expect(routeSeenByPlayers(routes[0], open, [[100.4, 0]])).toBe(false);
+	it('cache un chemin caché ou qui mène à un lieu caché', () => {
+		expect(routeSeenByPlayers(routes[0], [])).toBe(true);
+		expect(routeSeenByPlayers({ ...routes[0], visible: false }, [])).toBe(false);
+		expect(routeSeenByPlayers(routes[0], [[100.4, 0]])).toBe(false);
+	});
+
+	it('montre un chemin montré qui traverse ou frôle un pays fermé', () => {
+		const crossing: MapRouteView = { ...routes[0], countries: ['augeaime', 'vulcain'] };
+		expect(routeSeenByPlayers(crossing, [])).toBe(true);
 	});
 });
 

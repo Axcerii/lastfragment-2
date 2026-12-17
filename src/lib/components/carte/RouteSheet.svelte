@@ -22,6 +22,7 @@
         network,
         settings,
         isAdmin = false,
+        blocked = false,
         busy = false,
         onSelectPlace,
         onEdit,
@@ -32,6 +33,8 @@
         network: Network;
         settings: TravelSettings;
         isAdmin?: boolean;
+        /** Montré, mais caché aux joueurs parce qu'il passe par un lieu caché (pour le MJ). */
+        blocked?: boolean;
         busy?: boolean;
         onSelectPlace: (id: number) => void;
         onEdit?: () => void;
@@ -59,6 +62,8 @@
         <h2>{route.name || ROUTE_LABELS[route.kind]}</h2>
         {#if isAdmin && !route.visible}
             <p class="mj-note">Caché aux joueurs.</p>
+        {:else if isAdmin && blocked}
+            <p class="mj-note">Montré, mais les joueurs ne le voient pas : il passe par un lieu qu'ils ne voient pas (caché, ou dans un pays fermé).</p>
         {/if}
         {#if isAdmin && route.km === null}
             <p class="mj-note">Longueur pas encore choisie : estimée d'après l'échelle. Fixe-la dans « Modifier ».</p>
@@ -82,15 +87,18 @@
         <p class="description">{route.description}</p>
     {/if}
 
+    <!-- Les kilomètres restent au MJ : l'échelle de la carte ne fait pas encore foi pour les joueurs. -->
     <dl class="times">
-        <div>
-            <dt>Longueur</dt>
-            <dd>{route.km === null ? "≈ " : ""}{formatKm(km)}</dd>
-        </div>
+        {#if isAdmin}
+            <div>
+                <dt>Longueur</dt>
+                <dd>{route.km === null ? "≈ " : ""}{formatKm(km)}</dd>
+            </div>
+        {/if}
         {#each modes as m (m.id)}
             <div>
                 <dt>{m.name}</dt>
-                <dd>{formatDays(km / (m.speed * route.pace))}</dd>
+                <dd>{!isAdmin && route.km === null ? "≈ " : ""}{formatDays(km / (m.speed * route.pace))}</dd>
             </div>
         {/each}
     </dl>

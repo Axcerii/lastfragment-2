@@ -364,6 +364,8 @@ describe('ce que reçoit un joueur', () => {
 		route(2, { points: [[a.x, a.y], [a.x - 10, a.y]], visible: false });
 		route(3, { points: [[a.x, a.y], [2313, 974]], countries: 'augeaime,vulcain' });
 		route(4, { points: [[a.x, a.y], [a.x + 40, a.y]] });
+		// Frôle la frontière d'un pays fermé, mais ses lieux sont tous montrés.
+		route(5, { points: [[a.x, a.y], [a.x + 20, a.y + 20]], countries: 'augeaime,vulcain' });
 	});
 
 	for (const [who, user] of [
@@ -383,8 +385,8 @@ describe('ce que reçoit un joueur', () => {
 			expect(vulcain).toMatchObject({ locked: true, description: '', signature: null, image: null, links: [] });
 			expect(JSON.stringify(data)).not.toContain('Secret');
 
-			// Chemins : ni caché, ni à travers un pays fermé, ni vers un lieu caché.
-			expect(data.routes.map((r: Row) => r.id)).toEqual([1]);
+			// Chemins : ni caché, ni vers un lieu caché ou d'un pays fermé ; frôler un pays fermé ne cache pas.
+			expect(data.routes.map((r: Row) => r.id)).toEqual([1, 5]);
 		});
 
 	it('le MJ reçoit tout, avec la raison de ce qui est caché', async () => {
@@ -396,7 +398,7 @@ describe('ce que reçoit un joueur', () => {
 			['Censuré', ['Censuré']],
 			['Adam', []]
 		]);
-		expect(data.routes.map((r: Row) => r.id)).toEqual([1, 2, 3, 4]);
+		expect(data.routes.map((r: Row) => r.id)).toEqual([1, 2, 3, 4, 5]);
 		expect(data.characters.length).toBe(3);
 	});
 

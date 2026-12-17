@@ -455,7 +455,7 @@ function storedPoints(value: unknown): Point[] {
 
 /**
  * Chemins de la carte pour ce visiteur. Le MJ voit tout ; un joueur ne voit que les chemins
- * montrés, hors des pays fermés, et qui ne mènent à aucun lieu caché.
+ * montrés qui ne passent par aucun lieu caché (même s'ils traversent un pays fermé).
  */
 export async function mapRoutesFor(isAdmin: boolean): Promise<MapRouteView[]> {
 	const rows = await prisma.mapRoute.findMany({ orderBy: { id: 'asc' } });
@@ -482,7 +482,7 @@ export async function mapRoutesFor(isAdmin: boolean): Promise<MapRouteView[]> {
 	const hiddenSpots = places
 		.filter((p) => isPointKind(p.kind) && (!p.visible || (p.country && !open.has(p.country))))
 		.map((p) => [p.x, p.y] as Point);
-	return routes.filter((r) => routeSeenByPlayers(r, open, hiddenSpots));
+	return routes.filter((r) => routeSeenByPlayers(r, hiddenSpots));
 }
 
 /** Crée ou modifie un chemin depuis le formulaire de la carte. Renvoie son identifiant. */

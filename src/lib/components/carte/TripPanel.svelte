@@ -153,13 +153,18 @@
                 </label>
             {/if}
 
+            <!-- Les kilomètres restent au MJ : l'échelle de la carte ne fait pas encore foi pour les joueurs. -->
             {#if chosen?.trip}
-                <p class="total">
-                    {formatKm(chosen.trip.km)}
-                    {#if mixed}
-                        <span class="muted">· dont {formatKm(chosen.trip.split.eau.km)} sur l'eau ({formatDays(chosen.trip.split.eau.days)})</span>
-                    {/if}
-                </p>
+                {#if isAdmin}
+                    <p class="total">
+                        {formatKm(chosen.trip.km)}
+                        {#if mixed}
+                            <span class="muted">· dont {formatKm(chosen.trip.split.eau.km)} sur l'eau ({formatDays(chosen.trip.split.eau.days)})</span>
+                        {/if}
+                    </p>
+                {:else if mixed}
+                    <p class="total"><span class="muted">Dont {formatDays(chosen.trip.split.eau.days)} sur l'eau</span></p>
+                {/if}
                 <ol class="legs" aria-label="Étapes">
                     {#each chosen.trip.legs as leg, i (i)}
                         <li>
@@ -172,7 +177,7 @@
                                         : ""}
                                 </small>
                             </span>
-                            <span class="leg-time">{leg.estimated ? "≈ " : ""}{formatKm(leg.km)} · {formatDays(leg.days)}</span>
+                            <span class="leg-time">{leg.estimated ? "≈ " : ""}{isAdmin ? `${formatKm(leg.km)} · ` : ""}{formatDays(leg.days)}</span>
                         </li>
                     {/each}
                 </ol>
@@ -181,17 +186,28 @@
 
         <!-- Les longueurs des chemins sont choisies par le MJ ; le vol d'oiseau, lui, vient de l'échelle
              de la carte : il ne sert que s'il n'y a pas de chemin, ou pour ceux qui volent. -->
-        {#if crow !== null && (!found || airModes.length > 0)}
+        {#if crow !== null && isAdmin && (!found || airModes.length > 0)}
             <p class="crow">
                 À vol d'oiseau, d'après l'échelle de la carte : <strong>≈ {formatKm(crow)}</strong>
                 {#each airModes as m (m.id)}
                     <span class="air">· {m.name} : {formatDays(crow / m.speed)}</span>
                 {/each}
             </p>
+        {:else if crow !== null && airModes.length > 0}
+            <p class="crow">
+                À vol d'oiseau
+                {#each airModes as m, i (m.id)}
+                    <span class="air">{i ? "·" : ":"} {m.name} : ≈ {formatDays(crow / m.speed)}</span>
+                {/each}
+            </p>
         {/if}
         {#if chosen?.trip?.estimated}
             <p class="muted note">
-                ≈ : longueur de chemin pas encore fixée par le MJ, estimée d'après l'échelle de la carte.
+                {#if isAdmin}
+                    ≈ : longueur de chemin pas encore fixée par le MJ, estimée d'après l'échelle de la carte.
+                {:else}
+                    ≈ : durée approximative, ce chemin n'a pas encore été mesuré par le MJ.
+                {/if}
             </p>
         {/if}
         <p class="muted note">Durées en journées de voyage ordinaires.</p>

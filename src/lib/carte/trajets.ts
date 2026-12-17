@@ -81,16 +81,12 @@ export interface MapRouteView {
 }
 
 /**
- * Un joueur voit-il ce chemin ? Il faut qu'il soit montré, qu'il ne traverse aucun pays fermé et
- * qu'il ne mène à aucun lieu caché (sinon le tracé trahirait où il se trouve).
+ * Un joueur voit-il ce chemin ? Il faut que le MJ l'ait montré et qu'il ne passe par aucun lieu
+ * caché (sinon le tracé trahirait où il se trouve). Traverser ou frôler un pays fermé ne le cache
+ * pas : c'est au MJ de choisir ce qu'il montre.
  */
-export function routeSeenByPlayers(
-	route: { visible: boolean; countries: string[]; points: Point[] },
-	open: Set<string>,
-	hiddenSpots: Point[]
-): boolean {
+export function routeSeenByPlayers(route: { visible: boolean; points: Point[] }, hiddenSpots: Point[]): boolean {
 	if (!route.visible) return false;
-	if (route.countries.some((c) => !open.has(c))) return false;
 	return !route.points.some(([x, y]) => hiddenSpots.some(([hx, hy]) => Math.abs(hx - x) < 1 && Math.abs(hy - y) < 1));
 }
 
